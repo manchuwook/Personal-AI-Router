@@ -137,6 +137,13 @@ func (e *Executor) UninstallManaged(ctx context.Context) []ManagedUninstall {
 			results = append(results, ManagedUninstall{Engine: engine})
 			continue
 		}
+		// An engine whose manifest declares no uninstall is removed with its own
+		// uninstaller. Reporting it as a failure would block every data reset.
+		if !st.plat.Uninstall.defined() {
+			slog.Info("leaving engine in place; it has its own uninstaller", "engine", engine)
+			results = append(results, ManagedUninstall{Engine: engine})
+			continue
+		}
 		if err := e.Uninstall(ctx, engine); err != nil {
 			slog.Error("could not remove a PAIR-installed engine", "engine", engine, "err", err)
 			// The marker stays. It is the only record that this engine is ours,

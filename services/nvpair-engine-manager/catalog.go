@@ -394,7 +394,12 @@ func (c *catalogService) Catalog(ctx context.Context, engine, platform, arch, qu
 			Arch:      arch,
 			FetchedAt: fetchedAt.UTC().Format(time.RFC3339),
 		}, nil
-	case "llamacpp":
+	case "llamacpp", "magnitude":
+		// Both take a GGUF repository as `repo:quantization`. Magnitude downloads
+		// only from Hugging Face, so llama.cpp's saved source is not its own.
+		if normalizeCatalogEngine(engine) == "magnitude" {
+			selectedSource = "huggingface"
+		}
 		query, err := catalogQuery(query)
 		if err != nil {
 			return CatalogResult{}, err

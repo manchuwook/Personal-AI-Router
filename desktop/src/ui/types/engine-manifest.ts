@@ -53,6 +53,11 @@ export interface EngineCaps {
      */
     deleteBlockedWhileLoaded?: boolean
     /**
+     * When true, PAIR cannot remove the engine, which is uninstalled the way its
+     * own project documents, so no Uninstall action is offered.
+     */
+    hasOwnUninstaller?: boolean
+    /**
      * If the engine has its own public model catalog (e.g. ollama.com), provide the
      * hub config here. Presence doubles as the truthy flag for the hub source selector.
      */

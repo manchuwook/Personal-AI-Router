@@ -385,6 +385,12 @@ func TestValidate_RejectsInvalidManifests(t *testing.T) {
 				ProgressProtocol: pullProgressProtocolLlamaCPPModelsSSE,
 			}
 		}, "requires the HTTP pull_model action"},
+		{"magnitude progress protocol on an http pull", func(m *Manifest) {
+			m.Actions[pullModelAction] = Action{
+				HTTP:             &ActionHTTP{Method: "POST", Path: "/models"},
+				ProgressProtocol: pullProgressProtocolMagnitudeCLI,
+			}
+		}, "requires a cmd pull_model action"},
 		{"invalid match field path", func(m *Manifest) {
 			m.Actions["list_models"] = Action{
 				HTTP: &ActionHTTP{Method: "GET", Path: "/models"},

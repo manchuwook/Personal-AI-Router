@@ -135,7 +135,13 @@ func (p *EditableLaunch) validateControls() error {
 			env[key] = true
 		}
 	}
+	if p.LoopbackOnly && fields["server.host"] {
+		return fmt.Errorf("a loopback_only engine cannot also bind server.host")
+	}
 	for name, field := range launchFields {
+		if name == "server.host" && p.LoopbackOnly {
+			continue
+		}
 		if field.managed != nil && !fields[name] {
 			return fmt.Errorf("editable launch controls must bind managed field %s", name)
 		}

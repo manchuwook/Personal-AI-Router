@@ -533,6 +533,22 @@ func TestCatalog_KeepsSourceCachesSeparateWhenSelectionChanges(t *testing.T) {
 	assert.Equal(t, int32(1), modelScopeCalls.Load())
 }
 
+func TestCatalog_ServesMagnitudeFromHuggingFaceWhenLlamaCppUsesModelScope(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, err := w.Write([]byte(`[]`))
+		assert.NoError(t, err)
+	}))
+	t.Cleanup(server.Close)
+	catalog := newCatalogService()
+	catalog.baseURL, catalog.modelScopeEndpoint = server.URL, server.URL
+	catalog.llamaSource = func() (string, error) { return "modelscope", nil }
+
+	result, err := catalog.Catalog(t.Context(), "magnitude", "", "", "absent", "")
+
+	require.NoError(t, err)
+	assert.Contains(t, result.Source, "huggingface")
+}
+
 func TestModelScopeCatalog_DoesNotRevealSearchTextInErrors(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()

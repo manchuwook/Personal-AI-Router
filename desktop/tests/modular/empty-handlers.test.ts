@@ -46,7 +46,8 @@ describe('local engine update command', () => {
         { engineType: 'ollama', engine: 'ollama' },
         { engineType: 'lm-studio', engine: 'lmstudio' },
         { engineType: 'llama-cpp', engine: 'llamacpp' },
-        { engineType: 'vllm', engine: 'vllm' }
+        { engineType: 'vllm', engine: 'vllm' },
+        { engineType: 'magnitude', engine: 'magnitude' }
     ])('sends one managed update for $engineType as $engine', async ({ engineType, engine }) => {
         mocks.supervisor.sendProcess.mockClear()
         mocks.state.getSelfId.mockReturnValue('self')

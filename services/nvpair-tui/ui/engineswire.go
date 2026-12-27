@@ -160,6 +160,14 @@ var modelWires = map[string]modelWire{
 		"delete": modelOnly("delete_model"),
 		"pull":   modelOnly("pull_model"),
 	},
+	// Magnitude keeps one model in memory, so load replaces the current one and
+	// unload leaves the engine running with none.
+	engines.NameMagnitude: {
+		"load":   modelOnly("load_model"),
+		"unload": modelOnly("unload_model"),
+		"delete": modelOnly("delete_model"),
+		"pull":   modelOnly("pull_model"),
+	},
 }
 
 // pullsWhileStopped are the engines whose download does not go through their
@@ -173,10 +181,11 @@ var pullsWhileStopped = map[string]bool{
 // engines spell them very differently: an Ollama tag, a Hugging Face repo, and
 // a repo with its quantization after a colon.
 var downloadExamples = map[string]string{
-	engines.NameOllama:   "llama3.2",
-	engines.NameLMStudio: "lmstudio-community/Qwen3-8B-GGUF",
-	engines.NameLlamaCPP: "ggml-org/gemma-3-1b-it-GGUF:Q4_K_M",
-	engines.NameVLLM:     "Qwen/Qwen3.5-4B",
+	engines.NameOllama:    "llama3.2",
+	engines.NameLMStudio:  "lmstudio-community/Qwen3-8B-GGUF",
+	engines.NameLlamaCPP:  "ggml-org/gemma-3-1b-it-GGUF:Q4_K_M",
+	engines.NameVLLM:      "Qwen/Qwen3.5-4B",
+	engines.NameMagnitude: "ggml-org/gemma-3-1b-it-GGUF:Q4_K_M",
 }
 
 // downloadPrompt is the placeholder for the download-by-name field, with an

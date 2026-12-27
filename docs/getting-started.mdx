@@ -35,7 +35,7 @@ inference. Two or more on the same local network let you try pairing and routing
 
 Nothing else has to be in place first:
 
-- **Engines.** PAIR installs and starts Ollama, LM Studio, llama.cpp, or (on Linux or Apple Silicon macOS) vLLM for you
+- **Engines.** PAIR installs and starts Ollama, LM Studio, llama.cpp, Magnitude, or (on Linux or Apple Silicon macOS) vLLM for you
   in step 4. Existing Ollama and LM Studio installations can also be detected
   and used.
 - **Models.** PAIR downloads models for you in step 4. A request needs only one
@@ -214,6 +214,9 @@ engine would normally listen on:
 - `8080` for llama.cpp.
 - `8000` for vLLM.
 
+Magnitude is the exception. It keeps its own port, `10100`, and PAIR's endpoint
+for it is on `10110`. Clients still pointed at `10100` reach only this machine.
+
 Tools already pointed at those ports keep working without reconfiguration, and
 the engine moves to the next free port.
 
@@ -243,6 +246,7 @@ The engine therefore has to understand the style you send.
 | LM Studio | Works | Not available |
 | llama.cpp | Works | Not available |
 | vLLM | Works | Not available |
+| Magnitude | Works | Not available |
 
 **If you are unsure, send the OpenAI-style request.** It works with every
 supported engine, and most tools and SDKs use it. Use the Ollama style
@@ -319,6 +323,7 @@ free port.
 | Ollama-compatible proxy | `11434` |
 | LM Studio / OpenAI-compatible proxy | `1234` |
 | llama.cpp / OpenAI-compatible proxy | `8080` |
+| Magnitude proxy | `10110` |
 
 When PAIR takes one of those ports, the engine behind it moves:
 
@@ -459,8 +464,9 @@ relative to the proxy URL, before the `/v1` suffix:
 | Ollama | `http://127.0.0.1:11434` | Ollama's own API (`/api/chat`, `/api/generate`, `/api/embed`, `/api/tags`, and `/v1/systemone` for decision models), plus the OpenAI-compatible and Anthropic APIs listed below |
 | LM Studio | `http://127.0.0.1:1234` | The OpenAI-compatible and Anthropic APIs listed below |
 | llama.cpp | `http://127.0.0.1:8080` | The OpenAI-compatible API listed below, plus `/models` for model listings |
+| Magnitude | `http://127.0.0.1:10110` | `/v1/chat/completions`, `/v1/responses`, `/v1/models`, and the Anthropic `/v1/messages`. It has no completions or embeddings path |
 
-All three endpoints expose these OpenAI-compatible paths:
+The other three endpoints expose these OpenAI-compatible paths:
 
 - `POST /v1/chat/completions` — [Conversations](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 - `POST /v1/completions` — [Completions](https://developers.openai.com/api/reference/resources/completions/methods/create)

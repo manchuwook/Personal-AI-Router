@@ -44,4 +44,24 @@ describe('downloaded model matching', () => {
         ).toBe(false)
         expect(isHubEntryDownloaded('llama-cpp', entry, [modelItem(id, false)])).toBe(false)
     })
+
+    it('matches a Magnitude download by repository and quantization', () => {
+        const entry = modelEntry('owner/model-GGUF:Q4_K')
+
+        expect(
+            isHubEntryDownloaded('magnitude', entry, [
+                modelItem('hf:owner/model-GGUF/model-Q4_K.gguf')
+            ])
+        ).toBe(true)
+        expect(
+            isHubEntryDownloaded('magnitude', entry, [
+                modelItem('hf:owner/model-GGUF/model-Q4_K_M.gguf')
+            ])
+        ).toBe(false)
+        expect(
+            isHubEntryDownloaded('magnitude', entry, [
+                modelItem('hf:owner/other-GGUF/other-Q4_K.gguf')
+            ])
+        ).toBe(false)
+    })
 })

@@ -125,6 +125,23 @@ func TestUninstallManaged_RemovesEngineMarkedInDeclaredInstallDirectory(t *testi
 	assert.False(t, installedByPAIR(platform.InstallDir), "install marker survived removal")
 }
 
+func TestUninstallManaged_LeavesAnEngineThatHasItsOwnUninstaller(t *testing.T) {
+	vendorRoot := t.TempDir()
+	binary, _ := vendorEngineOnDisk(t, vendorRoot)
+	manifest := vendorEngineManifest(vendorRoot, filepath.Join(vendorRoot, "models"), nil)
+	platformKey := runtime.GOOS + "/" + runtime.GOARCH
+	platform := manifest.Platforms[platformKey]
+	platform.Uninstall = nil
+	manifest.Platforms[platformKey] = platform
+	ex := managedExecutor(t, manifest)
+	require.NoError(t, writeInstallMarker(filepath.Join(ex.baseDir, "vendor"), "vendor"))
+
+	results := ex.UninstallManaged(t.Context())
+
+	assert.Equal(t, []ManagedUninstall{{Engine: "vendor"}}, results)
+	assert.FileExists(t, binary)
+}
+
 // TestUninstallManagedKeepsTheMarkerWhenRemovalFails is the regression guard for
 // losing ownership. The marker is the only record that an engine is PAIR's, so
 // clearing it after a failure would leave the engine installed and every future

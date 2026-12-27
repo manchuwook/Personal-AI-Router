@@ -44,7 +44,10 @@ An invalid existing override is left intact and the save fails.
 
 For editable launch settings, `runtime.editable_launch` declares optional
 `fixed_args`, command-mode `start_index` (default zero), and `controls` that
-bind an engine's syntax to PAIR's policy fields. The bundled manifests reference
+bind an engine's syntax to PAIR's policy fields. A `server.host` control is
+required, except for an engine that always serves loopback and has no option for
+the address. That engine sets `loopback_only: true` and must not bind
+`server.host`. The bundled manifests reference
 [manifest.schema.json](manifest.schema.json) for editor validation. Engine-manager
 also validates bindings at load, including cross-control constraints that JSON
 Schema does not express. Unknown properties inside `editable_launch` are errors.
@@ -663,6 +666,7 @@ GPU selection, and auth.
 | **llama.cpp** | strong (env+flags) — **reference design** | `llama-server --host 127.0.0.1 --port {port}` (foreground) | flags + `LLAMA_ARG_*` (host/port, ctx-size, n-parallel, cont-batching, flash-attn, device, n-gpu-layers, tensor-split, main-gpu, api-key, models-dir/max) | HTTP `/v1/models`, `/models` download/delete, `/models/load`, `/models/unload`, `/health`, `/slots` |
 | **LM Studio** | command / daemon | `lms daemon up` → `lms server start --port {port}` | small env (`LMS_SERVER_HOST`, `LM_API_TOKEN`); most config is flags/API/settings (`lms load --context-length/--gpu/--ttl`) | HTTP `/api/v1/models[/download\|load\|unload]`; CLI `lms ls/get/load/unload/ps` |
 | **vLLM** | flags-first — **Linux/WSL and Apple Silicon macOS** | `vllm serve <model> --host 127.0.0.1 --port {port}` | flags (host/port/api-key); `HF_HOME` for cache. `VLLM_PORT`/`VLLM_HOST_IP` are **not** the API bind | OpenAI `/v1/models`; one model per process (unload = restart) |
+| **Magnitude** | command (env port) | `magnitude serve` (foreground) | `MAGNITUDE_PORT`; always loopback, with network access in its own config | OpenAI and Anthropic APIs under `/inference`; CLI `magnitude models list/pull/cancel/load/stop/rm --json`; one resident model |
 | **Jan** | hybrid (on llama.cpp router) | `jan serve <model> --port {port}` (CLI) | forwards `LLAMA_ARG_*`; perf settings are router-preset-driven | `jan serve` auto-downloads HF repos |
 | **GPT4All** | weak (GUI app) | none (Local API Server toggled in the GUI, `:4891`) | desktop settings / Python SDK — not env | OpenAI `/v1` once enabled in-app |
 

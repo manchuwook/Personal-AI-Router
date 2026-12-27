@@ -16,19 +16,26 @@ import { gatewayEndpointDisplayUrl } from '@/ui/utils/gateway-inference-paths'
 
 describe('engine identity', () => {
     it('enables llama.cpp workflows on every platform', () => {
-        expect(EngineTypes).toEqual(['ollama', 'lm-studio', 'llama-cpp', 'vllm'])
-        expect(EnabledEngineTypes).toEqual(['ollama', 'lm-studio', 'llama-cpp', 'vllm'])
+        expect(EngineTypes).toEqual(['ollama', 'lm-studio', 'llama-cpp', 'vllm', 'magnitude'])
+        expect(EnabledEngineTypes).toEqual([
+            'ollama',
+            'lm-studio',
+            'llama-cpp',
+            'vllm',
+            'magnitude'
+        ])
         expect(getWelcomeEngineCandidates('Windows')).toContain('llama-cpp')
         expect(getWelcomeEngineCandidates('MacOS')).toContain('llama-cpp')
         expect(getWelcomeEngineCandidates('Linux')).toContain('llama-cpp')
     })
 
-    it('preselects every engine during onboarding', () => {
+    it('preselects every engine PAIR can also uninstall during onboarding', () => {
         expect(WELCOME_ENGINE_DEFAULT_SELECTED).toEqual({
             ollama: true,
             'lm-studio': true,
             'llama-cpp': true,
-            vllm: true
+            vllm: true,
+            magnitude: false
         })
     })
 
@@ -36,6 +43,13 @@ describe('engine identity', () => {
         expect(getWelcomeEngineCandidates('Linux')).toContain('vllm')
         expect(getWelcomeEngineCandidates('Windows')).not.toContain('vllm')
         expect(getWelcomeEngineCandidates('MacOS')).toContain('vllm')
+    })
+
+    it('offers Magnitude on every platform but not its removal', () => {
+        for (const os of ['Windows', 'MacOS', 'Linux'] as const) {
+            expect(getWelcomeEngineCandidates(os)).toContain('magnitude')
+        }
+        expect(EngineCapabilities.magnitude.hasOwnUninstaller).toBe(true)
     })
 
     it('maps vLLM to its engine-manager wire id and one-model-per-process capabilities', () => {

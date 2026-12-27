@@ -1,6 +1,6 @@
 ---
 title: Managing Engines in NVIDIA PAIR
-description: Install, start, stop, update, and remove Ollama, LM Studio, llama.cpp, and vLLM on a PAIR node.
+description: Install, start, stop, update, and remove Ollama, LM Studio, llama.cpp, vLLM, and Magnitude on a PAIR node.
 ---
 
 {/*
@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
 */}
 
 An **engine** is the local inference runtime NVIDIA PAIR uses to
-run models. Today that means Ollama, LM Studio, llama.cpp, or vLLM on a given machine.
+run models. Today that means Ollama, LM Studio, llama.cpp, vLLM, or Magnitude on a given machine.
 PAIR can install and run those engines for you or use an existing installation
 it recognizes. This page explains what you can
 expect when you install, start, stop, or remove an engine, and how to move one
@@ -145,6 +145,22 @@ When you install an engine, consider the following:
   a saved selection leaves the enabled engine waiting for another model. vLLM
   does not unload automatically after inactivity. Use **Eject** to release its
   memory.
+- [Magnitude](https://magnitude.dev) is available on Windows, Linux, and macOS.
+  PAIR runs Magnitude's own installer, which puts the `magnitude` command in
+  your home folder, and starts it with `magnitude serve`. If Magnitude is already
+  installed, PAIR uses that copy.
+
+  Magnitude keeps one model in memory at a time. **Load** replaces the current
+  model, and **Eject** leaves the engine running with none.
+
+  The Magnitude desktop app and `magnitude serve` share one server. If the app is
+  already open, PAIR sends requests to it, but cannot stop it. Close the app
+  first if you want PAIR to start and stop Magnitude. If you set a different port
+  in Magnitude (`network.port`), set the same engine port in **Engine settings**.
+
+  Access to Magnitude from other machines is a separate setting in Magnitude.
+  Leave it off: PAIR reaches the engine on this machine only, and other nodes go
+  through PAIR's proxy.
 
 PAIR-managed llama.cpp models sleep after five minutes without inference work.
 This releases model and KV-cache memory, and the next request wakes the model
@@ -243,6 +259,7 @@ that time. In the TUI, press **Shift+U** after the cooldown.
 | LM Studio | The stable release for the installed product and platform. LM Studio's desktop app and its headless daemon (`llmster`) have separate releases. PAIR can update its own headless installation. If the daemon is still running after a PAIR reinstall, PAIR verifies that the running executable belongs to the retained installation before offering **Update**. |
 | llama.cpp | The latest stable upstream build. For managed installs, PAIR needs matching archives and checksums for your platform and CUDA variant. A CUDA build can move to a newer CUDA release with the same major version, such as 13.4 to 13.5, when both the server and CUDA runtime archives are published for it. When those files are unavailable, it can offer the bundled build if that build is newer than yours. |
 | vLLM | For a managed install, the newest stable release with compatible packages. Linux needs a wheel supported by the installed NVIDIA driver. Apple Silicon needs matching vLLM and vLLM-Metal wheels. For an external install, PAIR checks the upstream release for that platform. |
+| Magnitude | None. Update Magnitude from its own app or installer. |
 
 On Windows, uninstalling PAIR and answering **No** to removing data retains installed engine files
 and models. Setup asks PAIR to exit and waits for its engines to stop. If a
@@ -300,6 +317,8 @@ deletes that folder with the rest of `~/.lmstudio`. A models folder outside
 
 PAIR also leaves alone any engine you installed yourself. **Uninstall** acts only
 on a copy PAIR installed. Remove the others with the engine's own uninstaller.
+That includes Magnitude, even when PAIR ran its installer: PAIR offers no
+**Uninstall** for it, and a PAIR data reset leaves it in place.
 
 Port changes for an NVPAIR-installed engine also live in **Engine settings**.
 Prefer the controls in PAIR over editing the engine's own config when PAIR is
@@ -385,6 +404,7 @@ reported. What happens to the files it already fetched depends on the engine:
   files the download wrote.
 - **llama.cpp** and **vLLM** keep the partial files, so the next download of the
   model resumes where this one stopped.
+- **Magnitude** is asked to cancel, and decides what happens to its files.
 
 If the same model is requested again while the cancel is still stopping it,
 for example from another machine in the cluster, the new download waits for

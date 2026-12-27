@@ -87,5 +87,24 @@ export const EngineCapabilities: Record<EngineType, EngineCaps> = {
             label: 'vLLM',
             url: 'https://huggingface.co/models?pipeline_tag=text-generation&library=safetensors&sort=trending'
         }
+    },
+    magnitude: {
+        hasExpiry: false,
+        // Magnitude keeps one model in memory: Load replaces the current one and
+        // Eject leaves the engine running with none.
+        hasEject: true,
+        hasInstall: ['win32', 'darwin', 'linux'],
+        hasEnginePort: true,
+        hasInstallPath: false,
+        hasProxyWebUI: false,
+        hasPreferredNode: false,
+        hasCrashAlert: false,
+        // Downloads run inside Magnitude's own service, so it must be running.
+        hasModelSearchOnlyWhenRunning: true,
+        hasDeleteModel: true,
+        // Magnitude's installer puts it outside PAIR's folders and shares it with
+        // the user's own Magnitude app.
+        hasOwnUninstaller: true,
+        engineHub: { label: 'Magnitude', url: 'https://huggingface.co/models?library=gguf' }
     }
 }

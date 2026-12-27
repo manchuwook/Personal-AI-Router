@@ -3,30 +3,243 @@
   "engine": "magnitude",
   "display_name": "Magnitude",
   "manifest_version": 1,
+  "install": {
+    "mode": "user"
+  },
   "models_dir": "~/.magnitude/models",
-  "detect": ["~/.magnitude/bin/magnitude"],
   "runtime": {
-    "bin": "~/.magnitude/bin/magnitude",
-    "cli": "~/.magnitude/bin/magnitude",
-    "args": ["serve"],
-    "env": { "MAGNITUDE_PORT": "{port}" },
+    "editable_launch": {
+      "fixed_args": [
+        "serve"
+      ],
+      "loopback_only": true,
+      "controls": [
+        {
+          "env": [
+            "MAGNITUDE_PORT"
+          ],
+          "value": "{server.port}"
+        }
+      ]
+    },
+    "args": [
+      "serve"
+    ],
+    "env": {
+      "MAGNITUDE_PORT": "{port}"
+    },
     "bind": "127.0.0.1",
     "port": 10100,
-    "ready": { "http": "http://127.0.0.1:{port}/health", "status": 200, "timeout_s": 120 },
-    "stop": { "signal": "term", "grace_s": 30 },
-    "health": { "http": "http://127.0.0.1:{port}/health", "status": 200, "interval_s": 5 }
+    "ready": {
+      "http": "http://127.0.0.1:{port}/health",
+      "status": 200,
+      "timeout_s": 120,
+      "json_match": {
+        "field": "service",
+        "value": "magnitude-acn"
+      }
+    },
+    "stop": {
+      "signal": "term",
+      "grace_s": 30
+    },
+    "health": {
+      "http": "http://127.0.0.1:{port}/health",
+      "status": 200,
+      "interval_s": 5
+    }
   },
-  "platforms": { "linux/amd64": {}, "linux/arm64": {}, "darwin/arm64": {} },
+  "platforms": {
+    "windows/amd64": {
+      "detect": [
+        "%LOCALAPPDATA%\\Programs\\Magnitude CLI\\magnitude.exe"
+      ],
+      "install": {
+        "fetch": {
+          "url": "https://magnitude.dev/install.ps1"
+        },
+        "run": [
+          "powershell.exe",
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "RemoteSigned",
+          "-File",
+          "{download}"
+        ]
+      },
+      "runtime": {
+        "bin": "%LOCALAPPDATA%\\Programs\\Magnitude CLI\\magnitude.exe",
+        "cli": "%LOCALAPPDATA%\\Programs\\Magnitude CLI\\magnitude.exe"
+      }
+    },
+    "windows/arm64": {
+      "detect": [
+        "%LOCALAPPDATA%\\Programs\\Magnitude CLI\\magnitude.exe"
+      ],
+      "install": {
+        "fetch": {
+          "url": "https://magnitude.dev/install.ps1"
+        },
+        "run": [
+          "powershell.exe",
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "RemoteSigned",
+          "-File",
+          "{download}"
+        ]
+      },
+      "runtime": {
+        "bin": "%LOCALAPPDATA%\\Programs\\Magnitude CLI\\magnitude.exe",
+        "cli": "%LOCALAPPDATA%\\Programs\\Magnitude CLI\\magnitude.exe"
+      }
+    },
+    "darwin/arm64": {
+      "detect": [
+        "~/.magnitude/bin/magnitude"
+      ],
+      "install": {
+        "fetch": {
+          "url": "https://magnitude.dev/install.sh"
+        },
+        "run": [
+          "sh",
+          "{download}"
+        ]
+      },
+      "runtime": {
+        "bin": "~/.magnitude/bin/magnitude",
+        "cli": "~/.magnitude/bin/magnitude"
+      }
+    },
+    "darwin/amd64": {
+      "detect": [
+        "~/.magnitude/bin/magnitude"
+      ],
+      "install": {
+        "fetch": {
+          "url": "https://magnitude.dev/install.sh"
+        },
+        "run": [
+          "sh",
+          "{download}"
+        ]
+      },
+      "runtime": {
+        "bin": "~/.magnitude/bin/magnitude",
+        "cli": "~/.magnitude/bin/magnitude"
+      }
+    },
+    "linux/amd64": {
+      "detect": [
+        "~/.magnitude/bin/magnitude"
+      ],
+      "install": {
+        "fetch": {
+          "url": "https://magnitude.dev/install.sh"
+        },
+        "run": [
+          "sh",
+          "{download}"
+        ]
+      },
+      "runtime": {
+        "bin": "~/.magnitude/bin/magnitude",
+        "cli": "~/.magnitude/bin/magnitude"
+      }
+    },
+    "linux/arm64": {
+      "detect": [
+        "~/.magnitude/bin/magnitude"
+      ],
+      "install": {
+        "fetch": {
+          "url": "https://magnitude.dev/install.sh"
+        },
+        "run": [
+          "sh",
+          "{download}"
+        ]
+      },
+      "runtime": {
+        "bin": "~/.magnitude/bin/magnitude",
+        "cli": "~/.magnitude/bin/magnitude"
+      }
+    }
+  },
   "actions": {
     "list_models": {
       "description": "List the models Magnitude can serve.",
-      "http": { "method": "GET", "path": "/inference/v1/models" },
-      "result": { "array": "data", "field": "id" }
+      "http": {
+        "method": "GET",
+        "path": "/inference/v1/models"
+      },
+      "result": {
+        "array": "data",
+        "field": "id"
+      }
     },
     "loaded_models": {
       "description": "List the model resident in memory (one at a time).",
-      "cmd": ["{cli}", "models", "list", "--json"],
-      "result": { "array": "models", "field": "modelId", "match": { "field": "acquisitionState.residencyState._tag", "in": ["Ready"] } }
+      "cmd": [
+        "{cli}",
+        "models",
+        "list",
+        "--json"
+      ],
+      "result": {
+        "array": "models",
+        "field": "modelId",
+        "match": {
+          "field": "acquisitionState.residencyState._tag",
+          "in": [
+            "Ready"
+          ]
+        }
+      }
+    },
+    "pull_model": {
+      "description": "Download a model (params: {\"model\": \"<model ID or Hugging Face repo:quant>\"}).",
+      "cmd": [
+        "{cli}",
+        "models",
+        "pull",
+        "{model}",
+        "--json"
+      ],
+      "progress_protocol": "magnitude-cli"
+    },
+    "load_model": {
+      "description": "Load a downloaded model, replacing the one in memory (params: {\"model\": \"<model>\"}).",
+      "cmd": [
+        "{cli}",
+        "models",
+        "load",
+        "{model}",
+        "--json"
+      ]
+    },
+    "unload_model": {
+      "description": "Unload a model from memory (params: {\"model\": \"<model>\"}).",
+      "cmd": [
+        "{cli}",
+        "models",
+        "stop",
+        "{model}",
+        "--json"
+      ]
+    },
+    "delete_model": {
+      "description": "Delete a model Magnitude downloaded; one found in another app's folder is hidden, its files untouched (params: {\"model\": \"<model>\"}).",
+      "cmd": [
+        "{cli}",
+        "models",
+        "rm",
+        "{model}",
+        "--json"
+      ]
     }
   }
 }

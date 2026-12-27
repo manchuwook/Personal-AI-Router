@@ -19,6 +19,8 @@ import type { ModelEntry } from '@/ui/types/model-hub'
  *                    `<owner>/<repo>/<file>`); the hub id is `<owner>/<repo>`.
  * - llama.cpp:       router inventory and catalog use the same complete
  *                    `<owner>/<repo>:<quant>` id, so only exact ids match.
+ * - Magnitude:       stores `hf:<owner>/<repo>/<path>.gguf` for the catalog's
+ *                    `<owner>/<repo>:<quant>`, so the file name must hold the quant.
  */
 type DownloadedMatcher = (hubEntry: ModelEntry, downloaded: ModelItem) => boolean
 
@@ -40,11 +42,22 @@ const matchHfPullKeyOrName: DownloadedMatcher = (hubEntry, d) => {
 
 const matchExactName: DownloadedMatcher = (hubEntry, downloaded) => downloaded.name === hubEntry.id
 
+const matchMagnitude: DownloadedMatcher = (hubEntry, downloaded) => {
+    const separator = hubEntry.id.lastIndexOf(':')
+    if (separator < 0) return false
+    const prefix = `hf:${hubEntry.id.slice(0, separator)}/`
+    if (!downloaded.name.startsWith(prefix)) return false
+    // Split on the characters that end a quant so Q4_K does not match Q4_K_M.
+    const quant = hubEntry.id.slice(separator + 1).toLowerCase()
+    return downloaded.name.slice(prefix.length).toLowerCase().split(/[-./]/).includes(quant)
+}
+
 const MATCHERS: Partial<Record<EngineType, DownloadedMatcher>> = {
     ollama: matchOllama,
     'lm-studio': matchHfPullKeyOrName,
     'llama-cpp': matchExactName,
-    vllm: matchExactName
+    vllm: matchExactName,
+    magnitude: matchMagnitude
 }
 
 export function isHubEntryDownloaded(

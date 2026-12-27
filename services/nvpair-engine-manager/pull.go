@@ -40,6 +40,9 @@ const (
 	// pullProgressProtocolLlamaCPPModelsSSE names the pinned llama.cpp router
 	// protocol: subscribe first, POST /models, then await a matching terminal SSE.
 	pullProgressProtocolLlamaCPPModelsSSE = "llamacpp-models-sse"
+	// pullProgressProtocolMagnitudeCLI starts a download with Magnitude's CLI,
+	// which returns at once, and follows it through the CLI's model list.
+	pullProgressProtocolMagnitudeCLI = "magnitude-cli"
 )
 
 var errPullProgressTimeout = errors.New("model download made no progress")
@@ -151,6 +154,12 @@ func (e *Executor) pullModelStream(ctx context.Context, engine, model string, pa
 	// engine, so a model can be fetched before it is first served.
 	if act.HFPull != nil {
 		return e.pullHFModel(ctx, st, engine, model, act)
+	}
+
+	if act.ProgressProtocol == pullProgressProtocolMagnitudeCLI {
+		pullCtx, watchdog := newPullProgressWatchdog(ctx, e.pullProgressTimeout)
+		defer watchdog.stop()
+		return e.pullMagnitudeModel(pullCtx, st, engine, model, act, params, watchdog)
 	}
 
 	// Other CLI actions without a progress adapter emit a start

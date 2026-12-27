@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Original "M" lettermark drawn for PAIR; not the Magnitude project logo. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 250">
+  <polyline points="50,185 50,70 125,155 200,70 200,185" fill="none" stroke="#5b5bd6"
+    stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

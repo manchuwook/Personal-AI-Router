@@ -206,8 +206,8 @@ func (e *Executor) Uninstall(ctx context.Context, engine string) error {
 		return e.setDesiredEnabled(engine, false)
 	}
 	un := st.plat.Uninstall
-	if un == nil || (len(un.Run) == 0 && len(un.Remove) == 0) {
-		return fmt.Errorf("engine %q has no uninstall defined for this platform", engine)
+	if !un.defined() {
+		return fmt.Errorf("PAIR cannot uninstall engine %q; remove it with its own uninstaller", engine)
 	}
 	st.mu.Lock()
 	binPath := st.binPath // resolved by the Detect at the top of Uninstall

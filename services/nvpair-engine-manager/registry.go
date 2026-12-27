@@ -135,6 +135,12 @@ type Uninstall struct {
 	Remove []string `json:"remove,omitempty"`
 }
 
+// defined reports whether PAIR has any way to remove the engine. A manifest
+// without one leaves removal to the engine's own uninstaller.
+func (u *Uninstall) defined() bool {
+	return u != nil && (len(u.Run) > 0 || len(u.Remove) > 0)
+}
+
 // Fetch is an engine download. SHA256, when set, pins it (verified
 // before run); when empty the download is HTTPS-only with a warning.
 type Fetch struct {
@@ -266,6 +272,10 @@ type EditableLaunch struct {
 	FixedArgs  []string        `json:"fixed_args"`
 	Controls   []LaunchControl `json:"controls"`
 	StartIndex int             `json:"start_index,omitempty"`
+	// LoopbackOnly declares that this command always serves loopback and has no
+	// launch argument or environment variable that selects its address, so there
+	// is no {server.host} control to bind.
+	LoopbackOnly bool `json:"loopback_only,omitempty"`
 }
 
 // LaunchControl binds CLI/environment syntax to PAIR policy fields. Value is a
@@ -1190,10 +1200,16 @@ func (a *Action) validate(name string) error {
 		}
 	}
 	if a.ProgressProtocol != "" {
-		if name != pullModelAction || !hasHTTP {
-			return fmt.Errorf("action %q: progress_protocol requires the HTTP pull_model action", name)
-		}
-		if a.ProgressProtocol != pullProgressProtocolLlamaCPPModelsSSE {
+		switch a.ProgressProtocol {
+		case pullProgressProtocolLlamaCPPModelsSSE:
+			if name != pullModelAction || !hasHTTP {
+				return fmt.Errorf("action %q: progress_protocol %q requires the HTTP pull_model action", name, a.ProgressProtocol)
+			}
+		case pullProgressProtocolMagnitudeCLI:
+			if name != pullModelAction || len(a.Cmd) == 0 {
+				return fmt.Errorf("action %q: progress_protocol %q requires a cmd pull_model action", name, a.ProgressProtocol)
+			}
+		default:
 			return fmt.Errorf("action %q: unsupported progress_protocol %q", name, a.ProgressProtocol)
 		}
 	}

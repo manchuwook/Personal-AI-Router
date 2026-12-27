@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # nvpair-engine-manager
 
 A config-driven control plane for local inference engines. The bundled
-manifests support Ollama, LM Studio, llama.cpp, and vLLM. It manages everything about
+manifests support Ollama, LM Studio, llama.cpp, vLLM, and Magnitude. It manages everything about
 an engine **except serving inference**: detect, user-mode install,
 start/stop/restart, health, and config-declared actions. Adding an engine
 is a JSON manifest, not code.
@@ -54,6 +54,30 @@ not enlarge the PAIR installer. llama.cpp keeps its `auto` GPU-layer policy:
 supported NVIDIA/Metal devices can accelerate, while the dynamic CPU backend
 remains the fallback. Hardware acceptance, not `/health` alone, is required to
 claim GPU activation.
+
+### Magnitude
+
+The `magnitude` manifest covers Windows, Linux, and macOS. Install runs
+Magnitude's own script from `magnitude.dev`, which is not checksum-pinned, and
+the launch is `magnitude serve` with `MAGNITUDE_PORT` set, on `10100`. The proxy
+facade is on `10110`. The `/health` reply must name `magnitude-acn`, so a
+Magnitude desktop app that already owns the port is adopted, and another program
+on it is not.
+
+- **Address.** Magnitude always answers on loopback and has no launch option for
+  the address, so the manifest declares `loopback_only`. Its key-protected
+  network access is a setting in Magnitude that PAIR neither reads nor changes.
+- **Models.** One model is resident at a time. The CLI's `models` commands load,
+  unload, delete, and download. `models pull` returns while the service keeps
+  downloading, so the `magnitude-cli` progress protocol reads
+  `models list --json` until the model is installed, and cancelling runs
+  `models cancel`. The model browser lists Hugging Face GGUF repositories as
+  `owner/repo:QUANT`; a downloaded one is named `hf:owner/repo/file.gguf`.
+- **Removal.** The installer places Magnitude outside PAIR's folders and shares it
+  with the desktop app, so the manifest declares no uninstall. `engine:uninstall`
+  is refused, and `engine:uninstall-managed` leaves Magnitude in place without
+  reporting a failure.
+- **Updates.** PAIR does not check for Magnitude releases.
 
 ### vLLM
 

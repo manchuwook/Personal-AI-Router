@@ -17,6 +17,7 @@ import { useEngineUpdateAvailableStore } from '@/ui/stores/engine-update-availab
 import { usePendingActionsStore } from '@/ui/stores/pending-actions.store'
 import type { EngineCommandType } from '@/shared/types/engine-api'
 
+import { EngineCapabilities } from '@/ui/constants/engine-capabilities'
 import { InlineErrorBanner } from '@/ui/components/InlineErrorBanner'
 import { ConfirmModal } from '@/ui/components/ConfirmModal'
 import { ModelSection } from '@/ui/components/ModelManager/ModelSection'
@@ -229,7 +230,7 @@ export function BackendRow({
             <BackendFooter
                 backend={displayBackend}
                 targetOs={targetOs}
-                showUninstall={isLocalNode}
+                showUninstall={isLocalNode && !EngineCapabilities[backend.type].hasOwnUninstaller}
                 disabled={controlsDisabled}
                 onUninstall={requestUninstall}
             />

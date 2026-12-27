@@ -49,6 +49,10 @@
           "type": "integer",
           "minimum": 0
         },
+        "loopback_only": {
+          "type": "boolean",
+          "description": "The command always serves loopback and has no option that selects its address, so no control binds server.host."
+        },
         "controls": {
           "type": "array",
           "minItems": 1,

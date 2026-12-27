@@ -15,7 +15,10 @@ export const WELCOME_ENGINE_DEFAULT_SELECTED: Record<EngineType, boolean> = {
     ollama: true,
     'lm-studio': true,
     'llama-cpp': true,
-    vllm: true
+    vllm: true,
+    // Magnitude installs itself outside PAIR's folders and PAIR cannot uninstall
+    // it, so installing it is an explicit choice.
+    magnitude: false
 }
 
 export function getWelcomeEngineCandidates(os: PlatformDisplayName): EngineType[] {

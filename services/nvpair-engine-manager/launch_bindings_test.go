@@ -87,6 +87,15 @@ func TestManifestLoad_RejectsInvalidLaunchBindings(t *testing.T) {
 	}
 }
 
+func TestEditableLaunchControls_RequireAnAddressBindingUnlessLoopbackOnly(t *testing.T) {
+	port := LaunchControl{Env: []string{"PORT"}, Value: "{server.port}"}
+	address := LaunchControl{Env: []string{"ADDRESS"}, Value: "{server.host}:{server.port}"}
+
+	require.NoError(t, (&EditableLaunch{Controls: []LaunchControl{port}, LoopbackOnly: true}).validateControls())
+	require.ErrorContains(t, (&EditableLaunch{Controls: []LaunchControl{port}}).validateControls(), "server.host")
+	require.ErrorContains(t, (&EditableLaunch{Controls: []LaunchControl{address}, LoopbackOnly: true}).validateControls(), "loopback_only")
+}
+
 func TestManagedBinding_RoundTripsWithOverlappingSeparators(t *testing.T) {
 	for _, host := range []string{"127.0.0.1", "::1"} {
 		for _, format := range []string{"{server.host}:{server.port}", "{server.port}:{server.host}", "{server.port}0{server.host}", "http://[{server.host}]:{server.port}"} {

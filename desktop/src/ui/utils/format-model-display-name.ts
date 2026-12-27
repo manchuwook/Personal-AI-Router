@@ -42,6 +42,10 @@ export function formatModelDisplayName(name: string, engineType?: string | null)
         case 'lm-studio':
             return isHfModel ? formatted : formatLmStudioModelName(formatted)
 
+        // Downloads are named by file: "hf:owner/repo-GGUF/model-Q4_K_M.gguf".
+        case 'magnitude':
+            return formatted.startsWith('hf:') ? formatLmStudioModelName(formatted) : formatted
+
         case 'ollama':
             return formatOllamaModelName(formatted)
 
