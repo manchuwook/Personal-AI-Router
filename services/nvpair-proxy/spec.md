@@ -613,7 +613,11 @@ pin on a node that has left both overlays is cleared with
 
 A reservation is one in-flight dispatch this process has made since the last
 scheduler snapshot. Estimated load for a node is
-`pending + gpuPressure + reservations`, the first two from the scheduler.
+`pending + gpuPressure + reservations`, the first two from the scheduler. For a
+model-bearing request where at least one candidate already holds the model in
+memory, each candidate that does not adds a cold-start penalty of 4. The penalty
+orders candidates and never excludes one, so a warm node that is deep enough in
+work still spills to a cold one.
 
 - **Taken** when a candidate is chosen, unless an eligible manual pin applies,
   and re-taken through the same path on each retry round (§5.1).

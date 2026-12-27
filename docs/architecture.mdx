@@ -468,11 +468,11 @@ the same node.
 are the same unit of pending work, so "fewest jobs" is not "least busy." A node
 running one enormous request looks more idle than a node running two trivial ones.
 
-**Model load state is not considered.** Eligibility asks whether a node *has* the
-model, not whether it is already loaded in memory. PAIR knows which models are
-loaded, and the interface shows it, but routing does not use it. A request can
-therefore go to a node that must cold-load the model while a node holding it warm
-sits one place lower in the order.
+**Model load cost is a fixed estimate.** When a node already holds the requested
+model in memory, every node that would have to load it first counts as four jobs
+busier for that request. The allowance is the same for a small model and a very
+large one, and it does not account for what a node would have to unload to make
+room. The loaded state is polled, so it can trail a recent load or unload.
 
 **Only work PAIR routed contributes to pending counts.** Inference sent straight
 to an engine's own port is absent from workload events. GPU-heavy external work

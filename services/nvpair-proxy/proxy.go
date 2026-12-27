@@ -853,7 +853,15 @@ type candidate struct {
 	id       string
 	url      *url.URL
 	peerUUID string
+	// warm reports that the node already holds the requested model in memory.
+	warm bool
 }
+
+// coldStartPenalty is what sending a request to a node that must first load the
+// model costs, in pending jobs, while another candidate already holds it. It is
+// a preference and not a filter: once the warm node is this many jobs deeper
+// than a cold one, the cold one is chosen and the load spreads.
+const coldStartPenalty = 4
 
 // candidateTransport returns the reverse-proxy / model-list transport for a
 // candidate. Plain/self/manual candidates share one long-lived Transport.
@@ -2172,6 +2180,7 @@ func (f *facade) resolveCandidates(model string) []candidate {
 			id:                  n.ID,
 			url:                 u,
 			peerUUID:            peerUUID,
+			warm:                model != "" && nodeHasLoaded(f.profile, n, model),
 		})
 	}
 
@@ -2250,8 +2259,10 @@ func (p *Proxy) reserveCandidate(f *facade, candidates []candidate) ([]candidate
 	}
 
 	candidateIndex := make(map[string]int, len(candidates))
+	anyWarm := false
 	for i, cand := range candidates {
 		candidateIndex[cand.id] = i
+		anyWarm = anyWarm || cand.warm
 	}
 
 	// Read before taking priorityMu: the cooldown has its own lock and nothing
@@ -2288,6 +2299,9 @@ func (p *Proxy) reserveCandidate(f *facade, candidates []candidate) ([]candidate
 		load := uint64(p.priorityPending[id]) +
 			uint64(p.priorityGPUPressure[id]) +
 			uint64(p.priorityReservations[id])
+		if anyWarm && !candidates[index].warm {
+			load += coldStartPenalty
+		}
 		if cooling[id] {
 			if coolIndex < 0 || load < coolLoad || (load == coolLoad && order < coolOrder) {
 				coolIndex, coolOrder, coolLoad = index, order, load
@@ -2461,11 +2475,20 @@ func (p *Proxy) moveReservation(r reservation, nodeID string) reservation {
 // Kept a free function taking the profile so the match is testable without a
 // Proxy.
 func nodeAdvertisesModel(p engineProfile, n Node, model string) bool {
+	return listsModel(p, n.Models, model)
+}
+
+// nodeHasLoaded reports whether the node holds the model in memory now.
+func nodeHasLoaded(p engineProfile, n Node, model string) bool {
+	return listsModel(p, n.Loaded, model)
+}
+
+func listsModel(p engineProfile, models []string, model string) bool {
 	requested := p.normalizeModel(model)
 	if requested == "" {
 		return false
 	}
-	for _, available := range n.Models {
+	for _, available := range models {
 		if p.normalizeModel(available) == requested {
 			return true
 		}
@@ -2788,6 +2811,7 @@ func subscribedToNode(p engineProfile, n noderec.DirectoryNode) (Node, bool) {
 		// accepted as an Ollama owner here (falls back to the union for a peer
 		// that sends no attribution — see DirectoryNode.EngineModels).
 		Models: append([]string(nil), n.EngineModels(p.Name)...),
+		Loaded: append([]string(nil), n.LoadedByEngine[p.Name]...),
 	}, true
 }
 

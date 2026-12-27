@@ -39,10 +39,10 @@ those systems judge capacity from the machine's own tools rather than from PAIR.
 
 The single scheduling policy ranks nodes by how much work is already queued on
 them together with coarse GPU load, which it derives from smoothed utilization.
-It does not consider GPU model, available memory, measured latency, whether a
-model is already loaded in memory, or how expensive a request looks. Telemetry
-that is missing or more than ten seconds old counts as middling load rather than
-idle.
+Routing then prefers a node that already holds the requested model in memory,
+unless that node is much busier. It does not consider GPU model, available memory,
+measured latency, or how expensive a request looks. Telemetry that is missing or
+more than ten seconds old counts as middling load rather than idle.
 
 On a cluster of similar machines this behaves reasonably. On a mixed one, the
 same utilization percentage means the same thing on a small GPU and a large one,

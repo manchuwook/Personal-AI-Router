@@ -185,7 +185,8 @@ One limit is outside the proxy's control: current Chromium-based browsers gate a
   least-loaded-first by pending workload plus smoothed GPU pressure and, via
   `nvpair-ui-broker`, pushes the ordered node list with those per-node counts to
   this proxy with `node/set-priority`. Auto routing sends the request to the
-  listed node carrying the least estimated load. See
+  listed node carrying the least estimated load, counting a node that would
+  first have to load the model as four jobs busier than one that holds it. See
   [`nvpair-job-scheduler`](../nvpair-job-scheduler/README.md).
 - **Manual**: `node/select` pins traffic to a specific node. A manual pin
   **overrides the priority list only when that node is eligible** for the
