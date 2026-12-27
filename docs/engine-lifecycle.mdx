@@ -153,6 +153,10 @@ When you install an engine, consider the following:
   Magnitude keeps one model in memory at a time. **Load** replaces the current
   model, and **Eject** leaves the engine running with none.
 
+  The first load of a model takes longer, from a minute up, because Magnitude
+  tunes it for your GPU. Requests wait until it is ready. Later loads reuse the
+  result.
+
   The Magnitude desktop app and `magnitude serve` share one server. If the app is
   already open, PAIR sends requests to it, but cannot stop it. Close the app
   first if you want PAIR to start and stop Magnitude. If you set a different port

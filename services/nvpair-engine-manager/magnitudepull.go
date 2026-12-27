@@ -85,7 +85,7 @@ func (e *Executor) pullMagnitudeModel(ctx context.Context, st *engineState, engi
 	defer cancelStart()
 	raw, err := e.runCmdAction(startCtx, st, act, 0, params)
 	if err != nil {
-		return nil, fmt.Errorf("pull %q: %w", model, err)
+		return nil, err
 	}
 	var reply magnitudePullReply
 	if err := json.Unmarshal(raw, &reply); err != nil {

@@ -347,7 +347,7 @@ func (e *Executor) runCommandOutput(ctx context.Context, argv []string) (string,
 	out, err := cmd.Output()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("%v: %s", err, strings.TrimSpace(string(ee.Stderr)))
+			return "", fmt.Errorf("%v: %s", err, commandErrorText(ee.Stderr))
 		}
 		return "", err
 	}

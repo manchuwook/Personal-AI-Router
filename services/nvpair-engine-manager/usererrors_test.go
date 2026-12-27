@@ -22,6 +22,13 @@ func TestUnwrapPullCause_ExtractsUnderlyingDownloadFailure(t *testing.T) {
 	test("nil error", nil, "")
 }
 
+func TestCommandErrorText_ShowsOnlyTheMessageOfAJSONError(t *testing.T) {
+	require.Equal(t, "This repository has no such version.",
+		commandErrorText([]byte("{\n  \"error\": {\n    \"message\": \"This repository has no such version.\",\n    \"code\": \"invalid_model_reference\"\n  }\n}\n")))
+	require.Equal(t, "Error: plain text", commandErrorText([]byte("Error: plain text\n")))
+	require.Equal(t, `{"status":"failed"}`, commandErrorText([]byte(`{"status":"failed"}`)))
+}
+
 func TestFormatEnginePullError_ReportsActionableDownloadCause(t *testing.T) {
 	err := errors.New("action command failed: exit status 1: Error: Download failed: Timed-out. Please try to resume.")
 	got := formatEnginePullError("LM Studio", err)

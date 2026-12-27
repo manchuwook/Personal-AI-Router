@@ -4,12 +4,29 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 )
 
 var exitStatusPrefixRe = regexp.MustCompile(`^exit status \d+: `)
+
+// commandErrorText returns what a failed engine command said on stderr. A
+// command run with --json may answer {"error":{"message":"..."}}, in which case
+// only the message is meant for people.
+func commandErrorText(stderr []byte) string {
+	text := strings.TrimSpace(string(stderr))
+	var reply struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(text), &reply) == nil && reply.Error.Message != "" {
+		return reply.Error.Message
+	}
+	return text
+}
 
 // formatEnginePullError renders a user-facing message for a model-pull failure
 // attributable to the engine (CLI stderr, engine HTTP response, etc.).
