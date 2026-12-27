@@ -131,10 +131,11 @@ func (e Engine) ComponentName() string { return e.Name + "-proxy" }
 // The engine ids, for a caller that has to treat one engine differently from
 // another. Each is the Name of its entry below.
 const (
-	NameOllama   = "ollama"
-	NameLMStudio = "lmstudio"
-	NameLlamaCPP = "llamacpp"
-	NameVLLM     = "vllm"
+	NameOllama    = "ollama"
+	NameLMStudio  = "lmstudio"
+	NameLlamaCPP  = "llamacpp"
+	NameVLLM      = "vllm"
+	NameMagnitude = "magnitude"
 )
 
 // all is the ordered engine set. Ollama is first; see the package comment.
@@ -171,6 +172,16 @@ var all = []Engine{
 		FacadePort:       8000,
 		EnginePortBase:   8001,
 		PortFile:         "vllm-proxy-port.json",
+	},
+	{
+		// Magnitude keeps its own stock port: its CLI and connected agents look
+		// for it there, and only one instance may run per user account.
+		Name:             NameMagnitude,
+		DisplayName:      "Magnitude",
+		DiscoveryService: noderec.ServiceMagnitude,
+		FacadePort:       10110,
+		EnginePortBase:   10100,
+		PortFile:         "magnitude-proxy-port.json",
 	},
 }
 

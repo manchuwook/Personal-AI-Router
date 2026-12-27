@@ -1018,6 +1018,9 @@ func (f *facade) serveModelList(w http.ResponseWriter, r *http.Request, matchedR
 		}
 		target := *cand.url
 		target.Path = matchedRoute.upstreamPath()
+		if cand.peerUUID == "" {
+			target.Path = f.profile.enginePath(target.Path)
+		}
 		if matchedRoute.UpstreamPath == "" {
 			target.RawPath = r.URL.RawPath
 		} else {
@@ -1794,6 +1797,9 @@ func (f *facade) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				req.URL.Scheme = cand.url.Scheme
 				req.URL.Host = cand.url.Host
 				req.Host = cand.url.Host
+				if cand.peerUUID == "" {
+					f.rewriteEnginePath(req)
+				}
 			},
 			// A remote cluster peer is dialed over mTLS (per-peer pinned config);
 			// self/manual candidates use the plain transport. See candidateTransport.

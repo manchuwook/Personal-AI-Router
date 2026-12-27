@@ -124,6 +124,33 @@ type engineProfile struct {
 	// claim one names that variable. Gating on this makes the scoping
 	// enforced rather than left to the broker's restraint in passing the flag.
 	SupportsHostAlias bool
+
+	// EnginePaths maps a client path to the one this engine serves it on, for an
+	// engine that does not use the stock paths. It applies only on the last hop,
+	// to the engine itself: a cluster peer is another facade and gets the path
+	// the client sent.
+	EnginePaths func(string) string
+}
+
+// enginePath is the path to ask the engine itself for.
+func (p engineProfile) enginePath(path string) string {
+	if p.EnginePaths == nil {
+		return path
+	}
+	return p.EnginePaths(path)
+}
+
+// magnitudePath maps the stock API paths onto Magnitude's, which keeps them
+// under /inference, with the Anthropic ones in a namespace of their own.
+func magnitudePath(path string) string {
+	switch {
+	case path == "/v1/messages" || strings.HasPrefix(path, "/v1/messages/"):
+		return "/inference/anthropic" + path
+	case strings.HasPrefix(path, "/v1/"):
+		return "/inference" + path
+	default:
+		return path
+	}
 }
 
 // ollamaBaseRoutes is the engine-specific surface that Ollama exposes before
@@ -161,6 +188,15 @@ var vllmBaseRoutes = []route{
 	{Path: "/v1/models", Role: roleModelListOpenAIGET},
 }
 
+// magnitudeRoutes is what Magnitude serves of the shared surface: it has no
+// completions or embeddings endpoint.
+var magnitudeRoutes = []route{
+	{Path: "/v1/models", Role: roleModelListOpenAIGET},
+	{Path: "/v1/chat/completions", Role: roleInferencePOST},
+	{Path: "/v1/responses", Role: roleInferencePOST},
+	{Path: "/v1/messages", Role: roleInferencePOST},
+}
+
 // openAIInferenceRoutes is the OpenAI-compatible inference surface.
 var openAIInferenceRoutes = []route{
 	{Path: "/v1/chat/completions", Role: roleInferencePOST},
@@ -181,6 +217,7 @@ func buildProfiles() []engineProfile {
 	lmstudio, _ := engines.ByName("lmstudio")
 	llamacpp, _ := engines.ByName("llamacpp")
 	vllm, _ := engines.ByName("vllm")
+	magnitude, _ := engines.ByName(engines.NameMagnitude)
 	ollamaRoutes := slices.Concat(ollamaBaseRoutes, openAIInferenceRoutes, anthropicInferenceRoutes)
 	lmStudioRoutes := slices.Concat(lmStudioBaseRoutes, openAIInferenceRoutes, anthropicInferenceRoutes)
 	llamaCPPRoutes := slices.Concat(llamaCPPBaseRoutes, openAIInferenceRoutes)
@@ -218,6 +255,14 @@ func buildProfiles() []engineProfile {
 			Routes:                vllmRoutes,
 			ModelNaming:           exactID,
 			ReservedPersistedPort: 8001,
+		},
+		{
+			Engine:                magnitude,
+			StandalonePort:        10110,
+			Routes:                magnitudeRoutes,
+			ModelNaming:           exactID,
+			ReservedPersistedPort: 10100,
+			EnginePaths:           magnitudePath,
 		},
 	}
 }

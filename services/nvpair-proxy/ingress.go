@@ -167,12 +167,20 @@ func (f *facade) newLocalReverseProxy(target *url.URL) *httputil.ReverseProxy {
 			req.URL.Scheme = target.Scheme
 			req.URL.Host = target.Host
 			req.Host = target.Host
+			f.rewriteEnginePath(req)
 		},
 		Transport: f.host.plainHTTPTransport(),
 		ErrorHandler: func(ew http.ResponseWriter, _ *http.Request, err error) {
 			slog.Warn("cluster ingress upstream error", "target", target.Host, "err", err)
 			writeIngressError(ew, http.StatusBadGateway, "backend-error", "local inference backend error")
 		},
+	}
+}
+
+// rewriteEnginePath points a request at the engine's own path for it.
+func (f *facade) rewriteEnginePath(req *http.Request) {
+	if path := f.profile.enginePath(req.URL.Path); path != req.URL.Path {
+		req.URL.Path, req.URL.RawPath = path, ""
 	}
 }
 
