@@ -73,6 +73,11 @@ on it is not.
   `models list --json` until the model is installed, and cancelling runs
   `models cancel`. The model browser lists Hugging Face GGUF repositories as
   `owner/repo:QUANT`; a downloaded one is named `hf:owner/repo/file.gguf`.
+- **Linux session.** `magnitude serve` needs `XDG_RUNTIME_DIR` to reach the
+  user's systemd instance. A PAIR started by a system service does not inherit
+  it, so engine-manager sets it to `/run/user/<uid>` when that directory exists.
+  It exists while the user is logged in, or always after
+  `loginctl enable-linger`.
 - **Removal.** The installer places Magnitude outside PAIR's folders and shares it
   with the desktop app, so the manifest declares no uninstall. `engine:uninstall`
   is refused, and `engine:uninstall-managed` leaves Magnitude in place without

@@ -51,6 +51,7 @@ func main() {
 	}
 
 	applog.Init("nvpair-engine-manager", resolveLevel())
+	adoptUserRuntimeDir()
 
 	// Runs from the platform uninstallers, which have already stopped every
 	// engine process and have no broker to talk to, so this path takes no
