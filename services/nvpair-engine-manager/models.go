@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"nvpair-shared/noderec"
 )
 
 // modelsTimeout bounds the whole engine:models sweep so one hung engine can't
@@ -63,6 +65,11 @@ type ModelsResult struct {
 	// Only the broker uses it to restore local routes on an enable event.
 	// It is neither residency nor an advertised routing inventory.
 	RequestableByEngine map[string][]string `json:"requestableByEngine,omitempty"`
+	// PlacementByEngine says where each engine holds its models' weights, by the
+	// model name ByEngine uses, for loaded and unloaded models alike. Only an
+	// engine whose loaded_models action declares result.placement has an entry,
+	// and a model the engine has not worked out a placement for is left out.
+	PlacementByEngine map[string]map[string]noderec.ModelPlacement `json:"placementByEngine,omitempty"`
 }
 
 // Models returns the union of model names served by every installed, running
@@ -79,6 +86,7 @@ func (e *Executor) Models(ctx context.Context) []string {
 type engineModels struct {
 	advertised, loaded, downloaded, requestable         []string
 	advertisedOK, loadedOK, downloadedOK, requestableOK bool
+	placements                                          map[string]noderec.ModelPlacement
 	statusErr                                           error
 }
 
@@ -175,6 +183,7 @@ func (e *Executor) modelsResult(ctx context.Context) (ModelsResult, error) {
 				return
 			}
 			if !st.Running {
+				e.held.forget(name)
 				return
 			}
 			var r engineModels
@@ -184,7 +193,11 @@ func (e *Executor) modelsResult(ctx context.Context) (ModelsResult, error) {
 			if loadedSpec != nil {
 				// A successful query — even an empty result — records the key so a
 				// consumer can tell "running, nothing loaded" apart from "unknown".
-				r.loaded, r.loadedOK = e.queryModelList(ctx, name, "loaded_models", loadedSpec)
+				e.queryLoaded(ctx, name, loadedSpec, &r)
+			}
+			if plat, ok := mf.HostPlatform(); ok {
+				complete := (listSpec == nil || r.advertisedOK) && (loadedSpec == nil || r.loadedOK)
+				r = e.held.fill(name, r, complete, plat.Runtime.Health.grace(), time.Now())
 			}
 			perEngine[i] = r
 		})
@@ -212,6 +225,12 @@ func (e *Executor) modelsResult(ctx context.Context) (ModelsResult, error) {
 		}
 		if r.requestableOK {
 			res.RequestableByEngine = withModels(res.RequestableByEngine, name, r.requestable)
+		}
+		if len(r.placements) > 0 {
+			if res.PlacementByEngine == nil {
+				res.PlacementByEngine = make(map[string]map[string]noderec.ModelPlacement)
+			}
+			res.PlacementByEngine[name] = r.placements
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -262,6 +281,29 @@ func (e *Executor) loadedOnlyEngineModels(ctx context.Context, name string, st E
 		slog.Debug("engine:models loaded_models returned an invalid inventory", "engine", name)
 	}
 	return r
+}
+
+// queryLoaded reads which models are resident, and where the engine places the
+// weights of each model it lists, from one loaded_models response.
+func (e *Executor) queryLoaded(ctx context.Context, name string, spec *ActionResult, r *engineModels) {
+	raw, err := e.Action(ctx, name, "loaded_models", nil)
+	if err != nil {
+		slog.Debug("engine:models action failed", "engine", name, "action", "loaded_models", "err", err)
+		return
+	}
+	if resultPending(raw, spec) {
+		// An engine still reading its models can answer with none.
+		if len(r.advertised) == 0 {
+			r.advertisedOK = false
+		}
+		return
+	}
+	r.loaded, r.loadedOK = extractStringsResult(raw, spec)
+	if !r.loadedOK {
+		slog.Debug("engine:models action returned an invalid inventory", "engine", name, "action", "loaded_models")
+		return
+	}
+	r.placements = extractPlacements(raw, spec)
 }
 
 // queryModelList runs one model-list action and extracts its names. ok is
@@ -342,6 +384,58 @@ func extractStringsResult(raw json.RawMessage, spec *ActionResult) ([]string, bo
 		return nil, false
 	}
 	return out, true
+}
+
+// resultPending reports whether the engine says it is still reading its models.
+func resultPending(raw json.RawMessage, spec *ActionResult) bool {
+	if spec.PendingField == "" {
+		return false
+	}
+	var obj map[string]json.RawMessage
+	var pending bool
+	return json.Unmarshal(raw, &obj) == nil && json.Unmarshal(obj[spec.PendingField], &pending) == nil && pending
+}
+
+// extractPlacements reads each element's weight placement, by the name spec.Field
+// gives it. An element without a complete placement is left out: Magnitude has
+// none for a model it is still assessing or one that does not fit.
+func extractPlacements(raw json.RawMessage, spec *ActionResult) map[string]noderec.ModelPlacement {
+	if spec.Placement == nil {
+		return nil
+	}
+	var obj map[string]json.RawMessage
+	var rows []map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil || json.Unmarshal(obj[spec.Array], &rows) != nil {
+		return nil
+	}
+	out := make(map[string]noderec.ModelPlacement)
+	for _, row := range rows {
+		var name string
+		if json.Unmarshal(row[spec.Field], &name) != nil || name == "" {
+			continue
+		}
+		vram, vramOK := sumPaths(row, spec.Placement.VRAM)
+		ram, ramOK := sumPaths(row, spec.Placement.RAM)
+		ssd, ssdOK := sumPaths(row, spec.Placement.SSD)
+		if vramOK && ramOK && ssdOK && vram+ram+ssd > 0 {
+			out[name] = noderec.ModelPlacement{VRAMBytes: vram, RAMBytes: ram, SSDBytes: ssd}
+		}
+	}
+	return out
+}
+
+// sumPaths adds the byte counts at each path. ok is false when one is missing or
+// is not a non-negative whole number.
+func sumPaths(row map[string]json.RawMessage, paths []string) (total uint64, ok bool) {
+	for _, path := range paths {
+		value, found := resolveObjectPath(row, path)
+		var n *uint64
+		if !found || json.Unmarshal(value, &n) != nil || n == nil {
+			return 0, false
+		}
+		total += *n
+	}
+	return total, true
 }
 
 // matchRow reports whether an element passes an ActionResult row filter.

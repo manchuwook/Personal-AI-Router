@@ -5,6 +5,9 @@
  * Utility functions for formatting data
  */
 
+import type { StorageInfo } from '@/shared/types/hardware'
+import type { StorageReading } from '@/shared/types/metrics'
+
 /**
  * Format a timestamp as a relative time distance (e.g., "2 minutes ago")
  */
@@ -74,6 +77,16 @@ export function formatBytes(bytes: number, decimals: number = 2): string {
     }
 
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i]
+}
+
+/** A node's free and total storage, or null until it has reported both. */
+export function formatStorage(
+    drives: StorageInfo[],
+    reading: StorageReading | undefined
+): string | null {
+    const total = drives.reduce((sum, drive) => sum + drive.capacity, 0)
+    if (total <= 0 || !reading) return null
+    return `${formatBytes(reading.freeBytes, 1)} free / ${formatBytes(total, 1)}`
 }
 
 type PullProgressFields = {

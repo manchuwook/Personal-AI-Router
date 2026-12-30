@@ -188,6 +188,7 @@ The single front door every PAIR client talks to, and the supervisor of every ot
   modelsByEngine?: { [engine: string]: string[] }
   loadedByEngine?: { [engine: string]: string[] }
   downloadedByEngine?: { [engine: string]: string[] }
+  placementByEngine?: { [engine: string]: { [model: string]: { vramBytes: number; ramBytes: number; ssdBytes: number } } }
   info?: NodeInfo         // full hardware, validity, and elapsed sample age
 }
 ```

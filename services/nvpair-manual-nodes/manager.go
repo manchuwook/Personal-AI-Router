@@ -94,18 +94,19 @@ type ManualNodeStatus struct {
 	// LM Studio is probed on its default OpenAI-API port the same way Ollama
 	// is on 11434, so a manually-added node running LM Studio can be bridged
 	// into lmstudio-proxy by a supervising broker.
-	LMStudioUp     bool        `json:"lmstudio_up"`
-	LMStudioPort   int         `json:"lmstudio_port"`
-	LMStudioModels []string    `json:"lmstudio_models,omitempty"`
-	NodeInfoUp     bool        `json:"node_info_up"`
-	NodeInfoPort   int         `json:"node_info_port"`
-	TLSEnabled     bool        `json:"tls_enabled,omitempty"`
-	MTLSRequired   bool        `json:"mtls_required,omitempty"`
-	GPUs           []GPUInfo   `json:"gpus,omitempty"`
-	CPU            *CPUInfo    `json:"cpu,omitempty"`
-	Memory         *MemoryInfo `json:"memory,omitempty"`
-	TelemetryValid bool        `json:"telemetryValid"`
-	MSSince        int64       `json:"msSince"`
+	LMStudioUp     bool                 `json:"lmstudio_up"`
+	LMStudioPort   int                  `json:"lmstudio_port"`
+	LMStudioModels []string             `json:"lmstudio_models,omitempty"`
+	NodeInfoUp     bool                 `json:"node_info_up"`
+	NodeInfoPort   int                  `json:"node_info_port"`
+	TLSEnabled     bool                 `json:"tls_enabled,omitempty"`
+	MTLSRequired   bool                 `json:"mtls_required,omitempty"`
+	GPUs           []GPUInfo            `json:"gpus,omitempty"`
+	CPU            *CPUInfo             `json:"cpu,omitempty"`
+	Memory         *MemoryInfo          `json:"memory,omitempty"`
+	Storage        *noderec.StorageInfo `json:"storage,omitempty"`
+	TelemetryValid bool                 `json:"telemetryValid"`
+	MSSince        int64                `json:"msSince"`
 	// ObservedAt is this worker's hardware receipt time in Unix milliseconds.
 	// Cached publications keep it even as GPU sample age increases.
 	ObservedAt int64 `json:"observedAt,omitempty"`
@@ -143,7 +144,7 @@ func (s ManualNodeStatus) withoutVerification() ManualNodeStatus {
 	s.IdentityVerification = noderec.IdentityUnverified
 	s.DiscoveryRecordID, s.HostUUID = "", ""
 	s.NodeInfoUp = false
-	s.GPUs, s.CPU, s.Memory = nil, nil, nil
+	s.GPUs, s.CPU, s.Memory, s.Storage = nil, nil, nil, nil
 	s.TelemetryValid, s.MSSince = false, 0
 	s.ObservedAt = 0
 	s.Preview = nil
@@ -503,6 +504,7 @@ func (m *Manager) probeNode(entry ManualEntry) {
 		GPUs:                 info.GPUs,
 		CPU:                  info.CPU,
 		Memory:               info.Memory,
+		Storage:              info.Storage,
 		TelemetryValid:       info.TelemetryValid,
 		MSSince:              info.MSSince,
 		HostUUID:             info.HostUUID,

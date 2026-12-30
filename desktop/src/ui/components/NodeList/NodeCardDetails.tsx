@@ -15,8 +15,8 @@ import GpuRadialChartSvg from '@/ui/components/GpuRadialChartSvg'
 import NodeLabel from './NodeLabel'
 import NodeActive from '@/ui/components/NodeActive/NodeActive'
 import { hasFirstMetrics } from '@/ui/utils/has-first-metrics'
-import type { CpuFallbackInfo, GpuInfo } from '@/ui/types/node-hardware'
-import { formatBytes } from '@/ui/utils/formatters'
+import type { CpuFallbackInfo, GpuInfo, SystemInfo } from '@/ui/types/node-hardware'
+import { formatBytes, formatStorage } from '@/ui/utils/formatters'
 import { CHART_COLORS } from '@/ui/constants/colors'
 import NodePerformance from './NodePerformance'
 import NodeChartLegend from './NodeChartLegend'
@@ -107,19 +107,25 @@ function NodeCardDetails({ node }: NodeCardDetailsProps) {
 
     const cpuFallbackInfo: CpuFallbackInfo | null = useMemo(() => {
         if (hasGpu) return null
-        const ramTotal = node.topology.ram
         const cpuUsage = nodeMetrics ? getLatestValue(nodeMetrics.cpuUtilization) : 0
-        const memUsage = nodeMetrics ? getLatestValue(nodeMetrics.memoryUsage) : 0
         return {
             model: node.topology.cpu.model,
             usage: Math.round(cpuUsage),
-            usageColor: CHART_COLORS.CPU,
-            memoryUsage: memUsage,
-            memoryUsageFormatted: formatBytes((ramTotal * memUsage) / 100, 1),
-            memoryTotalFormatted: formatBytes(ramTotal, 1),
-            memoryColor: CHART_COLORS.MEMORY
+            usageColor: CHART_COLORS.CPU
         }
     }, [hasGpu, node, nodeMetrics])
+
+    const system: SystemInfo = useMemo(() => {
+        const { ram, storage } = node.topology
+        const memUsage = nodeMetrics ? getLatestValue(nodeMetrics.memoryUsage) : 0
+        return {
+            memory:
+                ram > 0
+                    ? `${formatBytes((ram * memUsage) / 100, 1)} / ${formatBytes(ram, 1)}`
+                    : null,
+            storage: formatStorage(storage, nodeMetrics?.storage)
+        }
+    }, [node, nodeMetrics])
 
     const jobCount = useNodeActiveJobCount(node.id)
 
@@ -240,6 +246,7 @@ function NodeCardDetails({ node }: NodeCardDetailsProps) {
                                     <NodeChartLegend
                                         gpuInfo={gpuInfo}
                                         cpuFallbackInfo={cpuFallbackInfo}
+                                        system={system}
                                     />
                                 </Stack>
                             }

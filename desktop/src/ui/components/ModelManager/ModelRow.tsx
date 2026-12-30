@@ -6,6 +6,7 @@ import { Divider, Stack } from '@nvidia/foundations-react-core'
 import { useDropdownClickable } from '@/ui/hooks/useDropdownClickable'
 import { ModelRowHeader } from './ModelRowHeader'
 import { ModelRowSecondaryRow } from './ModelRowSecondaryRow'
+import ModelPlacementBar from './ModelPlacementBar'
 import type { ModelRowProps } from '@/ui/types/model-row'
 import type { EngineCommandType } from '@/shared/types/engine-api'
 
@@ -108,6 +109,7 @@ function ModelRowInner({
                     expiryDd={expiryDd}
                     onExpiryChange={onExpiryChange}
                 />
+                {model.placement && <ModelPlacementBar placement={model.placement} />}
             </Stack>
             <Divider style={{ borderColor: '#ffffff22' }} />
         </Stack>

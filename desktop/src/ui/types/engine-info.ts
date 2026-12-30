@@ -7,6 +7,7 @@ import type {
     EngineUpdateAvailable,
     ModelItemStatus,
     ModelExpiry,
+    ModelPlacement,
     EngineProcessStatus
 } from '@/shared/types/engines'
 
@@ -21,6 +22,8 @@ export interface ModelItem {
     digest: string
     /** VRAM consumed by the model when loaded (bytes), from Ollama /api/ps */
     sizeVram: number | null
+    /** Where the weights go, loaded or not. Absent when the engine does not say. */
+    placement?: ModelPlacement
     /** Timestamp when Ollama will auto-unload this model, from Ollama /api/ps */
     expiresAt: string | null
     /** User-configured keep_alive duration sent when loading the model */

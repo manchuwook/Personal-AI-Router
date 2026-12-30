@@ -18,8 +18,10 @@ export type CpuFallbackInfo = {
     model: string
     usage: number // percentage 0-100
     usageColor: string
-    memoryUsage: number // percentage 0-100
-    memoryUsageFormatted: string
-    memoryTotalFormatted: string
-    memoryColor: string
+}
+
+/** RAM and storage lines of the node chart's tooltip. Null when not reported. */
+export type SystemInfo = {
+    memory: string | null
+    storage: string | null
 }

@@ -1039,6 +1039,8 @@ func (e *Executor) runHealth(ctx context.Context, st *engineState, engine string
 	if h.IntervalS > 0 {
 		interval = time.Duration(h.IntervalS) * time.Second
 	}
+	grace := h.grace()
+	var failingSince time.Time
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -1046,7 +1048,14 @@ func (e *Executor) runHealth(ctx context.Context, st *engineState, engine string
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			began := time.Now()
 			ok := e.probe(ctx, h, port)
+			switch {
+			case ok:
+				failingSince = time.Time{}
+			case failingSince.IsZero():
+				failingSince = began
+			}
 			st.mu.Lock()
 			// Bail if stopped or if a newer start superseded this loop —
 			// a stale loop must never write health for a later run.
@@ -1055,6 +1064,10 @@ func (e *Executor) runHealth(ctx context.Context, st *engineState, engine string
 				return
 			}
 			was := st.healthy
+			if was && !ok && time.Since(failingSince) < grace {
+				st.mu.Unlock()
+				continue
+			}
 			st.healthy = ok
 			if was != ok {
 				st.revision++

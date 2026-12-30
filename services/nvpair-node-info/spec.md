@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # Microservice: Node Info (`nvpair-node-info`)
 
 ## 1. Purpose
-The per-node hardware reporter. It detects this host's GPU, CPU, and physical-memory inventory at startup, samples live utilization on a one-second tick, and serves the merged result as one JSON document at `GET /v1/node-info` on TCP `14318`. It also publishes private inventory snapshots to its owning broker. Workers collect public HTTP previews for unverified display rows and use authenticated remote reads or locally owned IPC for service measurements. Desktop and TUI receive all hardware through their local broker.
+The per-node hardware reporter. It detects this host's GPU, CPU, and physical-memory inventory at startup, samples live utilization on a one-second tick and storage every two seconds, and serves the merged result as one JSON document at `GET /v1/node-info` on TCP `14318`. It also publishes private inventory snapshots to its owning broker. Workers collect public HTTP previews for unverified display rows and use authenticated remote reads or locally owned IPC for service measurements. Desktop and TUI receive all hardware through their local broker.
 
 Hardware collection uses different operating-system APIs on Windows, Linux, and
 macOS, so it runs in a separate worker. Remote scanner and manual-node workers
@@ -26,6 +26,7 @@ Scanner uses these observations to help choose reachable addresses.
 **In scope**
 - Static hardware detection at startup: GPU adapters (name + total VRAM), CPU (model + physical core count), total physical RAM.
 - Live utilization sampling on a one-second cadence: per-GPU VRAM used and busy percent, node CPU busy percent, memory used.
+- Free space, capacity, and read rate of the drive that holds the home directory, sampled every two seconds.
 - Reporting whether a usable GPU utilization sample exists and how old it is (`telemetryValid`, `msSince`), so consumers can tell an idle 0 % reading from no reading and a fresh sample from a stale one.
 - Serving public display inventory over HTTP and protected peer inventory over pinned mTLS at `/v1/node-info` on the same registered port.
 - Publishing local hardware snapshots over private broker/worker IPC before membership and after departure.
@@ -114,6 +115,7 @@ Scanner uses these observations to help choose reachable addresses.
   "GPUs": [GPUInfo],
   "cpu": CPUInfo,
   "memory": MemoryInfo,
+  "storage": StorageInfo,
   "telemetryValid": false,
   "msSince": 0,
   "hostUuid": "string",
@@ -121,11 +123,12 @@ Scanner uses these observations to help choose reachable addresses.
 }
 ```
 
-`GPUInfo`, `CPUInfo`, `MemoryInfo`:
+`GPUInfo`, `CPUInfo`, `MemoryInfo`, `StorageInfo`:
 ```json
 { "name": "string", "vram_bytes": 0, "vram_used_bytes": 0, "utilization_percent": 0 }
 { "name": "string", "cores": 0, "utilization_percent": 0 }
 { "total_bytes": 0, "used_bytes": 0 }
+{ "total_bytes": 0, "free_bytes": 0, "read_bytes_per_second": 0 }
 ```
 
 Example response from a Linux host with one discrete NVIDIA GPU:
@@ -141,6 +144,7 @@ Example response from a Linux host with one discrete NVIDIA GPU:
   ],
   "cpu": { "name": "AMD Ryzen 9 5900X 12-Core Processor", "cores": 12, "utilization_percent": 7 },
   "memory": { "total_bytes": 34359738368, "used_bytes": 12884901888 },
+  "storage": { "total_bytes": 3999640055808, "free_bytes": 457763483648, "read_bytes_per_second": 0 },
   "telemetryValid": true,
   "msSince": 412,
   "hostUuid": "6b1f5c2a-9e44-4f70-b8d1-2c9a7e3f01aa",
@@ -213,6 +217,9 @@ the broker's display receipt time, `info.observedAt`, and never comes from HTTP.
 | `memory` | `*MemoryInfo` | yes — object absent when total is unknown | `detectMemoryTotal()` |
 | `memory.total_bytes` | `uint64` | yes | `ghw` `TotalPhysicalBytes` with negatives clamped to 0, or `hw.memsize` through gopsutil on macOS |
 | `memory.used_bytes` | `uint64` | yes | per-tick snapshot |
+| `storage` | `*StorageInfo` | yes — object absent until the first sample, or when the drive cannot be read | `storageMonitor` |
+| `storage.total_bytes`, `storage.free_bytes` | `uint64` | yes | gopsutil `disk.Usage` of the home directory; free is what this user may still write |
+| `storage.read_bytes_per_second` | `*uint64` | yes — absent when unknown, `0` when idle | delta of gopsutil's `disk.IOCounters` for that drive |
 | `telemetryValid` | `bool` | no — always present | `true` once the collector has produced a usable GPU utilization sample (§7.3) |
 | `msSince` | `int64` | no — always present | age in ms of that sample at response time; `0` whenever `telemetryValid` is `false` |
 | `hostUuid` | `string` | yes | `resolveHostUUID()` |
@@ -234,6 +241,8 @@ Absent CPU or memory objects indicate unavailable measurements. Scalar fields us
 - **Memory** (`memory_detect.go`, `memory_detect_darwin.go`): `ghw` `TotalPhysicalBytes` everywhere except macOS, where `ghw` has no memory implementation and gopsutil's purego-backed `mem.VirtualMemory().Total` supplies the `hw.memsize` capacity instead. Called once; failure yields `0` and drops the object.
 
 ### 7.3 Live utilization sampling
+Storage (`storage.go`) is sampled on a goroutine of its own, so a home directory on an unreachable network share delays nothing else. The drive is matched to its counter by drive letter on Windows and by the innermost mount's device on Linux, following an LVM or encrypted volume's link to its `dm-N`. macOS counts whole disks that an APFS volume cannot be matched to, so it reports no read rate.
+
 A background collector samples every `statsTickInterval` (1 s) and stores a freshly-allocated `*statsSnapshot` through `atomic.Pointer`. `Snapshot()` is a lock-free load that returns a zero value before the first tick, so the HTTP handler needs no nil check and cannot block on collection. Bundling GPU, CPU, and memory in one struct means a response can never mix tick *N* GPU numbers with tick *N-1* CPU numbers — macOS is the deliberate exception, publishing its `ioreg` reading through a second atomic pointer that `Snapshot()` overlays, so a slow enumeration cannot delay CPU and memory telemetry.
 
 Each snapshot also carries `GPUSampledAt`, the collection time of the latest **usable** GPU sample — one in which at least one adapter produced a utilization reading. A pass that is not usable keeps the previous sample and its timestamp (`applyGPUStats`), so a failure never resets the age. Before the first usable sample a pass may still publish partial dynamic fields such as VRAM used, with a zero timestamp, so they are display-only until utilization appears. `buildResponse` derives `telemetryValid` (timestamp set) and `msSince` (response time minus timestamp, floored at 0) from it.
@@ -287,7 +296,7 @@ A multi-homed host cannot tell from its own side which of its addresses a given 
 ## 8. Dependencies
 - **Upstream**: `nvpair-ui-broker` owns the process and stdio, supplies node identity and the cluster directory, pushes owned registry metadata, reads local snapshots and address observations, and registers the `ni` service port with scanner.
 - **Downstream**: remote scanner and manual-node workers use protected mTLS inventory and separate public HTTP previews; the local scanner receives snapshots through the broker. Desktop and TUI receive broker hardware snapshots and pushes. Scheduler receives accepted GPU samples indirectly, never public previews. This worker makes no outbound service calls.
-- **External**: `github.com/jaypipes/ghw` (CPU, non-macOS memory, fallback GPU); `github.com/shirou/gopsutil/v4` (macOS CPU times and memory, purego rather than cgo); `howett.net/plist` (IORegistry decoding); `golang.org/x/sys/windows` (DXGI, PDH, kernel32, registry); the `nvidia-smi` binary on Linux when present and the stock `/usr/sbin/ioreg` on macOS; first-party `nvpair-shared/applog`, `nvpair-shared/nodeid`, `nvpair-shared/noderec`, `nvpair-shared/clustertrust`, and `nvpair-shared/splitlisten`. No third-party runtime services, no network egress.
+- **External**: `github.com/jaypipes/ghw` (CPU, non-macOS memory, fallback GPU); `github.com/shirou/gopsutil/v4` (macOS CPU times and memory, purego rather than cgo; storage everywhere); `howett.net/plist` (IORegistry decoding); `golang.org/x/sys/windows` (DXGI, PDH, kernel32, registry); the `nvidia-smi` binary on Linux when present and the stock `/usr/sbin/ioreg` on macOS; first-party `nvpair-shared/applog`, `nvpair-shared/nodeid`, `nvpair-shared/noderec`, `nvpair-shared/clustertrust`, and `nvpair-shared/splitlisten`. No third-party runtime services, no network egress.
 
 ## 9. Data Ownership
 - **Owned**: static hardware, current measurements and their sample time, observed local addresses, and the latest broker-supplied registry metadata, all in memory. Broker resends metadata after restart and retains local sample age when replaying accepted snapshots.

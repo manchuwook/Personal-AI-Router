@@ -17,9 +17,14 @@ export function buildRadialChartMetrics(
     nodeMetrics: NodeMetricsHistory | undefined,
     // Show only the GPUs the backend marks inference-ready (or all GPUs when it
     // reports no readiness list); see gpu-inference.ts. A node with no
-    // inference-ready GPU falls through to the CPU + RAM rings below.
+    // inference-ready GPU shows its CPU in their place.
     hasGpu = hasInferenceReadyGpu(topology)
 ): RadialMetric[] {
+    const ram: RadialMetric = {
+        value: nodeMetrics ? getLatest(nodeMetrics.memoryUsage) : 0,
+        color: CHART_COLORS.MEMORY,
+        shown: true
+    }
     if (!hasGpu) {
         return [
             {
@@ -27,18 +32,14 @@ export function buildRadialChartMetrics(
                 color: CHART_COLORS.CPU,
                 shown: true
             },
-            {
-                value: nodeMetrics ? getLatest(nodeMetrics.memoryUsage) : 0,
-                color: CHART_COLORS.MEMORY,
-                shown: true
-            }
+            ram
         ]
     }
 
     // Keep the original GPU index (metrics arrays and colors are keyed
     // positionally to topology.gpus) but omit the rings for any GPU the backend
     // did not mark inference-ready (when it sends a readiness list).
-    return topology.gpus.flatMap((gpu, gpuIdx) => {
+    const gpuRings = topology.gpus.flatMap((gpu, gpuIdx) => {
         if (!isGpuInferenceReady(gpu, topology.inferenceHardwareIds)) return []
         const gpuUtil = nodeMetrics?.gpuUtilization[gpuIdx]
         const gpuVram = nodeMetrics?.gpuVramUsage[gpuIdx]
@@ -55,4 +56,7 @@ export function buildRadialChartMetrics(
             }
         ]
     })
+    // An engine can run a model too large for the GPU partly from RAM, so RAM is
+    // the innermost ring here too, once the node has reported how much it has.
+    return topology.ram > 0 ? [...gpuRings, ram] : gpuRings
 }

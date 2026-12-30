@@ -99,7 +99,7 @@ later, the connector transitions to connected without spawning a second broker.
 ### Node hardware
 
 Electron and TUI receive full hardware in broker `AvailableNode.info` snapshots
-and `discovery:node-info` updates. Electron projects CPU, memory, GPU, and VRAM
+and `discovery:node-info` updates. Electron projects CPU, memory, GPU, VRAM, and storage
 into renderer node state and `metrics:update`. Broker workers own local IPC
 collection, pinned-mTLS peer reads, address failover, retry policy, and separate
 public HTTP previews for unverified discoveries or manual configurations.

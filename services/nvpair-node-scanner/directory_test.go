@@ -61,6 +61,7 @@ func TestDirectory_IdenticalPeerRefreshPreservesModelsAndTimestamp(t *testing.T)
 		ModelsByEngine:     map[string][]string{"ollama": {"current-model"}},
 		LoadedByEngine:     map[string][]string{"ollama": {"current-model"}},
 		DownloadedByEngine: map[string][]string{"vllm": {"downloaded-model"}},
+		PlacementByEngine:  map[string]map[string]noderec.ModelPlacement{"magnitude": {"big": {VRAMBytes: 1, SSDBytes: 2}}},
 		LastSeen:           1,
 	}
 	dir.upsert(old)
@@ -71,7 +72,7 @@ func TestDirectory_IdenticalPeerRefreshPreservesModelsAndTimestamp(t *testing.T)
 	var refreshed noderec.DirectoryNode
 	require.NoError(t, json.Unmarshal(body, &refreshed))
 	refreshed.Models, refreshed.ModelsByEngine, refreshed.LoadedByEngine = nil, nil, nil
-	refreshed.DownloadedByEngine = nil
+	refreshed.DownloadedByEngine, refreshed.PlacementByEngine = nil, nil
 	refreshed.LastSeen = 0
 	_, discovered, changed := dir.promote("", refreshed)
 	assert.False(t, discovered)

@@ -140,6 +140,7 @@ durable entry list and replays it after a restart (§7.6, §9).
   ],
   "cpu": { "name": "Threadripper", "cores": 64, "utilization_percent": 7 },
   "memory": { "total_bytes": 137438953472, "used_bytes": 34359738368 },
+  "storage": { "total_bytes": 3999640055808, "free_bytes": 457763483648, "read_bytes_per_second": 0 },
   "telemetryValid": true,
   "msSince": 137,
   "observedAt": 1793966400000,

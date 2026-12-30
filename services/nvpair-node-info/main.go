@@ -61,11 +61,12 @@ type CPUInfo = noderec.CPUInfo
 type MemoryInfo = noderec.MemoryInfo
 
 type NodeInfoResponse struct {
-	GPUs           []GPUInfo   `json:"GPUs"`
-	CPU            *CPUInfo    `json:"cpu,omitempty"`
-	Memory         *MemoryInfo `json:"memory,omitempty"`
-	TelemetryValid bool        `json:"telemetryValid"`
-	MSSince        int64       `json:"msSince"`
+	GPUs           []GPUInfo    `json:"GPUs"`
+	CPU            *CPUInfo     `json:"cpu,omitempty"`
+	Memory         *MemoryInfo  `json:"memory,omitempty"`
+	Storage        *StorageInfo `json:"storage,omitempty"`
+	TelemetryValid bool         `json:"telemetryValid"`
+	MSSince        int64        `json:"msSince"`
 	// HostUUID is this node's stable per-host identity (the same value the
 	// node-scanner advertises as uuid= and the cluster uses as nodeUuid).
 	// Services authenticate it against the serving peer's pinned certificate;
@@ -446,6 +447,8 @@ func main() {
 
 	collector := startStatsCollector()
 	defer collector.Stop()
+	storage := startStorageMonitor()
+	defer storage.Stop()
 
 	// With --cluster-dir, clusterUuid comes from the mesh: this node's principal
 	// while clustered, or an empty string otherwise. HTTP handlers refresh the
@@ -469,7 +472,9 @@ func main() {
 	}
 
 	snapshot := func() NodeInfoResponse {
-		return buildResponse(gpus, cpu, memTotal, collector.Snapshot(), hostUUID, clusterPrincipal())
+		resp := buildResponse(gpus, cpu, memTotal, collector.Snapshot(), hostUUID, clusterPrincipal())
+		resp.Storage = storage.Snapshot()
+		return resp
 	}
 	metadata := &peerMetadata{}
 	mux := http.NewServeMux()

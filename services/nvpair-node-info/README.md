@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # nvpair-node-info
 
-A Go service that reports this machine's GPUs, CPU, and physical memory through
+A Go service that reports this machine's GPUs, CPU, physical memory, and storage through
 `/v1/node-info` and private broker/worker IPC. The broker registers its `ni` port
 with the scanner's local service registry.
 
@@ -115,6 +115,11 @@ Returns the merged static identity (collected once at startup) and the latest dy
     "total_bytes": 34359738368,
     "used_bytes": 12884901888
   },
+  "storage": {
+    "total_bytes": 3999640055808,
+    "free_bytes": 457763483648,
+    "read_bytes_per_second": 0
+  },
   "hostUuid": "8661676a-0d1c-4bd3-ac5e-4d370e6f1a9c",
   "clusterUuid": ""
 }
@@ -123,6 +128,7 @@ Returns the merged static identity (collected once at startup) and the latest dy
 Field notes:
 
 - Dynamic fields (`vram_used_bytes`, `utilization_percent`, `cpu.utilization_percent`, `memory.used_bytes`) are populated by the Windows, Linux, and macOS per-tick stats collectors.
+- `storage` is the drive that holds the user's home directory, where every bundled engine keeps its models by default, sampled every two seconds. Models kept on another drive are not covered. `read_bytes_per_second` is what every program together is reading from it: `0` means idle, and an absent field means the platform does not report it (macOS, a network home directory, or a ZFS pool).
 - `telemetryValid` and `msSince` describe the node-wide GPU utilization snapshot. `telemetryValid` is `true` after the collector has produced a usable GPU sample; `msSince` is that sample's age in milliseconds at response time. A failed collection retains the last usable sample and lets its age increase. Before the first usable sample, and on platforms without dynamic GPU telemetry, the response reports `telemetryValid:false` and `msSince:0`; consumers must ignore the age while validity is false.
 - `clusterUuid` has three wire states: **absent** means unknown, **present and empty** claims unclustered, and a nonempty value claims that node principal. Public preview collectors strip this field before forwarding display hardware.
 - With `--cluster-dir`, including under the broker, `clusterUuid` comes from live trust-store membership. Without a cluster directory, a parent may push it over stdin using `nodeinfo:set-cluster-identity`; the field stays absent until that first push. These are separate deployment modes.

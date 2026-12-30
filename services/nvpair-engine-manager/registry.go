@@ -320,6 +320,11 @@ type Probe struct {
 	TimeoutS  int             `json:"timeout_s,omitempty"`
 	IntervalS int             `json:"interval_s,omitempty"`
 	JSONMatch *ProbeJSONMatch `json:"json_match,omitempty"`
+	// GraceS, valid only on a health probe, is how long a running engine may stop
+	// answering before it is reported unhealthy. Until then it keeps its healthy
+	// state and its last model lists. It is for an engine that restarts itself
+	// to install an update, as Magnitude does.
+	GraceS int `json:"grace_s,omitempty"`
 }
 
 // StopSpec is how to terminate the engine. Default is a graceful
@@ -399,6 +404,23 @@ type ActionResult struct {
 	// model it loaded as "root" (its --model): peers and the proxy are told the
 	// id, and the loaded marker on the model list uses the root.
 	InventoryField string `json:"inventory_field,omitempty"`
+	// PendingField, valid only on loaded_models, names a top-level boolean that is
+	// true while the engine is still reading its models. The lists of such a
+	// response are unknown rather than empty.
+	PendingField string `json:"pending_field,omitempty"`
+	// Placement, valid only on loaded_models, says where each element reports how
+	// its weights are split across GPU memory, RAM and SSD. It is read from every
+	// element, whether or not Match counts it as loaded.
+	Placement *ResultPlacement `json:"placement,omitempty"`
+}
+
+// ResultPlacement maps an element's byte counts to the places weights can be.
+// Each list holds dot-separated object paths whose values are added together. A
+// row that lacks any of the paths has no placement.
+type ResultPlacement struct {
+	VRAM []string `json:"vram"`
+	RAM  []string `json:"ram"`
+	SSD  []string `json:"ssd"`
 }
 
 // ResultMatch is the optional row filter on an ActionResult. Exactly one of
@@ -1114,6 +1136,9 @@ func validateProbe(key, which string, p *Probe) error {
 	if strings.TrimSpace(p.HTTP) == "" && strings.TrimSpace(p.TCP) == "" {
 		return fmt.Errorf("platform %q: runtime.%s must set either http or tcp", key, which)
 	}
+	if p.GraceS != 0 && (which != "health" || p.GraceS < 0) {
+		return fmt.Errorf("platform %q: runtime.%s grace_s must be a positive number of seconds on the health probe", key, which)
+	}
 	if p.JSONMatch != nil {
 		if strings.TrimSpace(p.HTTP) == "" {
 			return fmt.Errorf("platform %q: runtime.%s json_match requires http", key, which)
@@ -1222,6 +1247,30 @@ func (a *Action) validate(name string) error {
 		}
 		if !resultFieldNameRe.MatchString(a.Result.InventoryField) {
 			return fmt.Errorf("action %q: result.inventory_field %q is not a valid field name", name, a.Result.InventoryField)
+		}
+	}
+	if a.Result != nil && a.Result.PendingField != "" {
+		if name != "loaded_models" {
+			return fmt.Errorf("action %q: result.pending_field is only valid on loaded_models", name)
+		}
+		if !resultFieldNameRe.MatchString(a.Result.PendingField) {
+			return fmt.Errorf("action %q: result.pending_field %q is not a valid field name", name, a.Result.PendingField)
+		}
+	}
+	if a.Result != nil && a.Result.Placement != nil {
+		if name != "loaded_models" {
+			return fmt.Errorf("action %q: result.placement is only valid on loaded_models", name)
+		}
+		p := a.Result.Placement
+		for _, paths := range [][]string{p.VRAM, p.RAM, p.SSD} {
+			if len(paths) == 0 {
+				return fmt.Errorf("action %q: result.placement needs vram, ram and ssd", name)
+			}
+			for _, path := range paths {
+				if !resultMatchFieldPathRe.MatchString(path) {
+					return fmt.Errorf("action %q: result.placement path %q is not a valid object path", name, path)
+				}
+			}
 		}
 	}
 	if a.Result != nil && a.Result.Match != nil {

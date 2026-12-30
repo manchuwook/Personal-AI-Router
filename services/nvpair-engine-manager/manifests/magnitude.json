@@ -46,7 +46,8 @@
     "health": {
       "http": "http://127.0.0.1:{port}/health",
       "status": 200,
-      "interval_s": 5
+      "interval_s": 5,
+      "grace_s": 30
     }
   },
   "platforms": {
@@ -196,6 +197,19 @@
           "field": "acquisitionState.residencyState._tag",
           "in": [
             "Ready"
+          ]
+        },
+        "pending_field": "initializing",
+        "placement": {
+          "vram": [
+            "servingState.assessment.placement.deviceBytes"
+          ],
+          "ram": [
+            "servingState.assessment.placement.hostBytes"
+          ],
+          "ssd": [
+            "servingState.assessment.placement.diskBytes",
+            "servingState.assessment.placement.lookupDiskBytes"
           ]
         }
       }

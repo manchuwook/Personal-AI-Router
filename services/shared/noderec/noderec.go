@@ -448,14 +448,41 @@ type MemoryInfo struct {
 	UsedBytes  uint64 `json:"used_bytes,omitempty"`
 }
 
+// StorageInfo describes the drive that holds the user's home directory, where
+// every bundled engine keeps its models by default. A model too large for GPU
+// memory and RAM is read from this drive as it runs.
+type StorageInfo struct {
+	TotalBytes uint64 `json:"total_bytes,omitempty"`
+	FreeBytes  uint64 `json:"free_bytes,omitempty"`
+	// ReadBytesPerSecond is the drive's current read rate, by every program. Nil
+	// means the platform does not report one; zero means nothing is being read.
+	ReadBytesPerSecond *uint64 `json:"read_bytes_per_second,omitempty"`
+}
+
+// ModelPlacement is where an engine holds one model's weights while it runs.
+// The three sum to the weights, so context and other working memory are not
+// included. VRAMBytes is unified memory on a machine without a discrete GPU.
+type ModelPlacement struct {
+	VRAMBytes uint64 `json:"vramBytes"`
+	RAMBytes  uint64 `json:"ramBytes"`
+	SSDBytes  uint64 `json:"ssdBytes"`
+}
+
+// SamePlacements reports whether two per-engine placement maps are equal. A nil
+// and an empty map compare equal, since both mean nothing was reported.
+func SamePlacements(a, b map[string]map[string]ModelPlacement) bool {
+	return maps.EqualFunc(a, b, maps.Equal[map[string]ModelPlacement, map[string]ModelPlacement])
+}
+
 // NodeInfo is a hardware snapshot. Its identity fields do not establish source
 // ownership; the receiving service must establish that through IPC or pinned TLS.
 type NodeInfo struct {
-	GPUs           []GPUInfo   `json:"GPUs"`
-	CPU            *CPUInfo    `json:"cpu,omitempty"`
-	Memory         *MemoryInfo `json:"memory,omitempty"`
-	TelemetryValid bool        `json:"telemetryValid"`
-	MSSince        int64       `json:"msSince"`
+	GPUs           []GPUInfo    `json:"GPUs"`
+	CPU            *CPUInfo     `json:"cpu,omitempty"`
+	Memory         *MemoryInfo  `json:"memory,omitempty"`
+	Storage        *StorageInfo `json:"storage,omitempty"`
+	TelemetryValid bool         `json:"telemetryValid"`
+	MSSince        int64        `json:"msSince"`
 	// ObservedAt is the local receipt time for the whole display observation,
 	// assigned by the collecting worker or broker in Unix milliseconds. It stays
 	// fixed across cached delivery and replay, independently of GPU sample age,
@@ -640,6 +667,7 @@ type DirectoryNode struct {
 	GPUs        []GPUInfo                    `json:"gpus,omitempty"`
 	CPU         *CPUInfo                     `json:"cpu,omitempty"`
 	Memory      *MemoryInfo                  `json:"memory,omitempty"`
+	Storage     *StorageInfo                 `json:"storage,omitempty"`
 	Models      []string                     `json:"models,omitempty"` // enriched from engine-manager's em /v1/models
 	// ModelsByEngine attributes the enriched model list to the engine that
 	// serves each model, keyed by engine-manager engine name (e.g. "ollama",
@@ -668,11 +696,17 @@ type DirectoryNode struct {
 	// not read. Enriched from engine-manager's em /v1/models downloadedByEngine
 	// field; omitted when no engine reports one.
 	DownloadedByEngine map[string][]string `json:"downloadedByEngine,omitempty"`
-	LastSeen           int64               `json:"lastSeen"` // Unix seconds
+	// PlacementByEngine says where each engine holds its models' weights, keyed
+	// by engine and then by the model name ModelsByEngine uses. It covers models
+	// that are not loaded too. Only an engine that reports placement
+	// (Magnitude) has an entry. Enriched from engine-manager's em /v1/models
+	// placementByEngine field.
+	PlacementByEngine map[string]map[string]ModelPlacement `json:"placementByEngine,omitempty"`
+	LastSeen          int64                                `json:"lastSeen"` // Unix seconds
 }
 
 // Equals compares directory state, including hardware identity and capacity,
-// but ignores utilization and used-memory measurements. Slice order matters,
+// but ignores utilization, used-memory and free-storage measurements. Slice order matters,
 // and nil collections differ from empty collections.
 func (n DirectoryNode) Equals(other DirectoryNode) bool {
 	return n.DiscoveryRecordID == other.DiscoveryRecordID &&
@@ -692,6 +726,8 @@ func (n DirectoryNode) Equals(other DirectoryNode) bool {
 		(n.CPU == nil || n.CPU.Name == other.CPU.Name && n.CPU.Cores == other.CPU.Cores) &&
 		(n.Memory == nil) == (other.Memory == nil) &&
 		(n.Memory == nil || n.Memory.TotalBytes == other.Memory.TotalBytes) &&
+		(n.Storage == nil) == (other.Storage == nil) &&
+		(n.Storage == nil || n.Storage.TotalBytes == other.Storage.TotalBytes) &&
 		equalSlice(n.Models, other.Models) &&
 		(n.ModelsByEngine == nil) == (other.ModelsByEngine == nil) &&
 		maps.EqualFunc(n.ModelsByEngine, other.ModelsByEngine, equalSlice[string]) &&
@@ -699,6 +735,7 @@ func (n DirectoryNode) Equals(other DirectoryNode) bool {
 		maps.EqualFunc(n.LoadedByEngine, other.LoadedByEngine, equalSlice[string]) &&
 		(n.DownloadedByEngine == nil) == (other.DownloadedByEngine == nil) &&
 		maps.EqualFunc(n.DownloadedByEngine, other.DownloadedByEngine, equalSlice[string]) &&
+		SamePlacements(n.PlacementByEngine, other.PlacementByEngine) &&
 		n.LastSeen == other.LastSeen
 }
 

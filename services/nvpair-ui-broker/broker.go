@@ -126,6 +126,10 @@ type AvailableNode struct {
 	// inventory was read and is empty; a missing key means it was not read.
 	// Omitted when no engine reports one.
 	DownloadedByEngine map[string][]string `json:"downloadedByEngine,omitempty"`
+	// PlacementByEngine says where each engine holds its models' weights, by
+	// engine and then model name, loaded or not. Only an engine that reports
+	// placement (Magnitude) has an entry.
+	PlacementByEngine map[string]map[string]noderec.ModelPlacement `json:"placementByEngine,omitempty"`
 	// Info is the latest hardware observation for this record. Unverified
 	// records carry display-only public previews, never scheduling evidence.
 	Info *noderec.NodeInfo `json:"info,omitempty"`

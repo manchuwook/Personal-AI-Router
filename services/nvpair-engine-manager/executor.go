@@ -205,6 +205,8 @@ type Executor struct {
 	// immediate out-of-cycle loaded-set check instead of waiting for the next
 	// tick. Buffered depth 1: a coalesced signal is enough.
 	loadedPoke chan struct{}
+	// held keeps the last model lists of an engine that may restart itself.
+	held heldModels
 
 	reservedPort atomic.Int32
 	// StopAll is terminal for an Executor; the gate closes its start/snapshot race.

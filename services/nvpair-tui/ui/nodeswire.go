@@ -56,6 +56,8 @@ type availableNode struct {
 	ModelsByEngine     map[string][]string `json:"modelsByEngine"`
 	LoadedByEngine     map[string][]string `json:"loadedByEngine"`
 	DownloadedByEngine map[string][]string `json:"downloadedByEngine"`
+
+	PlacementByEngine map[string]map[string]noderec.ModelPlacement `json:"placementByEngine"`
 	// Info is the broker's latest hardware snapshot for this exact record.
 	// Unverified previews remain display data and cannot establish identity.
 	Info *noderec.NodeInfo `json:"info,omitempty"`

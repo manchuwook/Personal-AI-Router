@@ -236,7 +236,7 @@ applies to the host the test runs on.
 | `cli` | string | no | The engine's control-CLI path for this platform, referenced as `{cli}` by start/stop/actions so the manifest's **global** actions resolve to the correct per-OS binary. |
 | `ready` | probe | no | Readiness probe; `start` waits for it before reporting Running. |
 | `stop` | object | no | Process mode: `signal` (`"term"` default, or `"kill"`) + `grace_s` (seconds before force-kill). Command mode: `cmd` (argv) to bring the engine down. |
-| `health` | probe | no | Periodic liveness probe while Running; `interval_s` between checks. |
+| `health` | probe | no | Periodic liveness probe while Running; `interval_s` between checks. `grace_s` (default `0`, `health` only) is how long the engine may stop answering before it is reported unhealthy. Until then it stays healthy and `engine:models` keeps its last lists. Set it for an engine that restarts itself, as Magnitude does to install an update. |
 
 A **probe** is `{ "http": "<url>", "status": <int>, "timeout_s": <int>, "interval_s": <int> }`
 or `{ "tcp": "<host:port>", ... }`. `status` defaults to `200`. Prefer
@@ -342,6 +342,17 @@ action simply contributes no `loadedByEngine` key. The bundled LM Studio list
 and loaded actions require LM Studio 0.4.0 or newer, where the native
 `/api/v1/models` endpoint is available. All of this stays additive:
 `manifest_version` is still `1`.
+
+Two more `result` fields are valid only on `loaded_models`:
+
+- **`pending_field`** names a top-level boolean that is true while the engine is
+  still reading its models. The lists in such a response are unknown rather than
+  empty. Magnitude's `models list --json` sets `initializing`.
+- **`placement`** says where each element reports how its weights are split:
+  `{"vram":[...],"ram":[...],"ssd":[...]}`, each a list of dotted object paths to
+  byte counts that are added together. It is read from every element, whether or
+  not `match` counts it as loaded, and reported as `placementByEngine`. An element
+  that lacks any of the paths is left out.
 
 An optional **`model_resolution`** expands or resolves the `{model}`
 placeholder before the action runs:

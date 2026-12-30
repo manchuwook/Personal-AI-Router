@@ -13,7 +13,7 @@ import (
 // hardwareSummary renders the broker's snapshot directly. Valid GPU utilization
 // includes its sample age; validity alone does not mean a reading is recent.
 func hardwareSummary(t noderec.NodeInfo) []string {
-	lines := make([]string, 0, len(t.GPUs)+2)
+	lines := make([]string, 0, len(t.GPUs)+3)
 	for _, g := range t.GPUs {
 		lines = append(lines, "  "+gpuLine(g, t.TelemetryValid, t.MSSince))
 	}
@@ -31,6 +31,14 @@ func hardwareSummary(t noderec.NodeInfo) []string {
 	if t.Memory != nil && t.Memory.TotalBytes > 0 {
 		lines = append(lines, fmt.Sprintf("  %-28s %s / %s", "RAM",
 			humanBytes(t.Memory.UsedBytes), humanBytes(t.Memory.TotalBytes)))
+	}
+	if t.Storage != nil && t.Storage.TotalBytes > 0 {
+		line := fmt.Sprintf("  %-28s %s free / %s", "Storage",
+			humanBytes(t.Storage.FreeBytes), humanBytes(t.Storage.TotalBytes))
+		if rate := t.Storage.ReadBytesPerSecond; rate != nil {
+			line += fmt.Sprintf("  reading %s/s", humanBytes(*rate))
+		}
+		lines = append(lines, line)
 	}
 	return lines
 }

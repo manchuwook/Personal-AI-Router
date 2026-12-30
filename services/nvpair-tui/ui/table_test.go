@@ -159,7 +159,8 @@ func TestEveryTableView_HasColumnsAtConstruction(t *testing.T) {
 	test("jobs", workloadColumns(defaultTableWidth))
 	test("detail engines local", detailEngineColumns(defaultTableWidth, false))
 	test("detail engines remote", detailEngineColumns(defaultTableWidth, true))
-	test("detail models", detailModelColumns(defaultTableWidth))
+	test("detail models", detailModelColumns(defaultTableWidth, false))
+	test("detail models with placement", detailModelColumns(defaultTableWidth, true))
 	test("service workers", serviceWorkerColumns(defaultTableWidth))
 }
 

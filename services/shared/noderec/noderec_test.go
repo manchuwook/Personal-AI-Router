@@ -235,6 +235,8 @@ func TestDirectoryNode_EqualsComparesValues(t *testing.T) {
 		ModelsByEngine:     map[string][]string{"ollama": {"model-a"}},
 		LoadedByEngine:     map[string][]string{"ollama": {"model-a"}},
 		DownloadedByEngine: map[string][]string{"vllm": {"downloaded-model"}},
+		Storage:            &StorageInfo{TotalBytes: 8192},
+		PlacementByEngine:  map[string]map[string]ModelPlacement{"magnitude": {"big": {VRAMBytes: 1, RAMBytes: 2, SSDBytes: 3}}},
 		LastSeen:           123,
 	}
 	// Decoding produces separate allocations with the same values.
@@ -260,6 +262,8 @@ func TestDirectoryNode_EqualsDistinguishesRecordChanges(t *testing.T) {
 	test("model attribution changes", DirectoryNode{ModelsByEngine: map[string][]string{"ollama": {"model-a"}}}, DirectoryNode{ModelsByEngine: map[string][]string{"lmstudio": {"model-a"}}})
 	test("loaded models change", DirectoryNode{LoadedByEngine: map[string][]string{"ollama": {"model-a"}}}, DirectoryNode{LoadedByEngine: map[string][]string{"ollama": {"model-b"}}})
 	test("downloaded models change", DirectoryNode{DownloadedByEngine: map[string][]string{"vllm": {"model-a"}}}, DirectoryNode{DownloadedByEngine: map[string][]string{"vllm": {"model-b"}}})
+	test("model placement changes", DirectoryNode{PlacementByEngine: map[string]map[string]ModelPlacement{"magnitude": {"big": {VRAMBytes: 1}}}}, DirectoryNode{PlacementByEngine: map[string]map[string]ModelPlacement{"magnitude": {"big": {RAMBytes: 1}}}})
+	test("storage capacity changes", DirectoryNode{Storage: &StorageInfo{TotalBytes: 1}}, DirectoryNode{Storage: &StorageInfo{TotalBytes: 2}})
 	test("timestamp changes", DirectoryNode{LastSeen: 1}, DirectoryNode{LastSeen: 2})
 	test("GPU name changes", DirectoryNode{GPUs: []GPUInfo{{Name: "GPU A"}}}, DirectoryNode{GPUs: []GPUInfo{{Name: "GPU B"}}})
 	test("GPU capacity changes", DirectoryNode{GPUs: []GPUInfo{{VramBytes: 1024}}}, DirectoryNode{GPUs: []GPUInfo{{VramBytes: 2048}}})
@@ -281,6 +285,7 @@ func TestDirectoryNode_EqualsIgnoresHardwareMeasurements(t *testing.T) {
 	test("used GPU memory", DirectoryNode{GPUs: []GPUInfo{{VramUsedBytes: 1024}}}, DirectoryNode{GPUs: []GPUInfo{{VramUsedBytes: 2048}}})
 	test("CPU utilization", DirectoryNode{CPU: &CPUInfo{UtilizationPercent: 10}}, DirectoryNode{CPU: &CPUInfo{UtilizationPercent: 90}})
 	test("used system memory", DirectoryNode{Memory: &MemoryInfo{UsedBytes: 1024}}, DirectoryNode{Memory: &MemoryInfo{UsedBytes: 2048}})
+	test("free storage", DirectoryNode{Storage: &StorageInfo{FreeBytes: 1024}}, DirectoryNode{Storage: &StorageInfo{FreeBytes: 2048}})
 }
 
 func TestDirectoryNode_EqualsDistinguishesAbsentAndEmptyValues(t *testing.T) {

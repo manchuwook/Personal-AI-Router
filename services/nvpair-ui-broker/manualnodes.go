@@ -42,6 +42,7 @@ type manualNodeStatus struct {
 	GPUs                 []GPUInfo                    `json:"gpus"`
 	CPU                  *CPUInfo                     `json:"cpu"`
 	Memory               *MemoryInfo                  `json:"memory"`
+	Storage              *noderec.StorageInfo         `json:"storage"`
 	TelemetryValid       bool                         `json:"telemetryValid"`
 	MSSince              int64                        `json:"msSince"`
 	ObservedAt           int64                        `json:"observedAt,omitempty"`
@@ -56,7 +57,7 @@ type manualNodeStatus struct {
 func (s manualNodeStatus) withoutVerification() manualNodeStatus {
 	s.IdentityVerification = noderec.IdentityUnverified
 	s.DiscoveryRecordID, s.HostUUID = "", ""
-	s.GPUs, s.CPU, s.Memory = nil, nil, nil
+	s.GPUs, s.CPU, s.Memory, s.Storage = nil, nil, nil, nil
 	s.TelemetryValid, s.MSSince = false, 0
 	s.ObservedAt = 0
 	s.Preview = nil
@@ -271,7 +272,7 @@ func manualToEnriched(s manualNodeStatus, receivedAt time.Time) EnrichedNode {
 		principal := s.HostUUID
 		en.Info = &noderec.NodeInfo{
 			HostUUID: s.HostUUID, ClusterUUID: &principal,
-			GPUs: s.GPUs, CPU: s.CPU, Memory: s.Memory,
+			GPUs: s.GPUs, CPU: s.CPU, Memory: s.Memory, Storage: s.Storage,
 			TelemetryValid: s.TelemetryValid, MSSince: s.MSSince,
 		}
 		en.infoReceivedAt = receivedAt

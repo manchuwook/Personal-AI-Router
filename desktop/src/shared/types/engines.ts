@@ -120,6 +120,16 @@ export interface EngineModels {
     inventoryKnown: boolean
 }
 
+/**
+ * Where an engine holds a model's weights while it runs, in bytes. The three sum
+ * to the weights; context and other working memory are not included.
+ */
+export interface ModelPlacement {
+    vramBytes: number
+    ramBytes: number
+    ssdBytes: number
+}
+
 export interface ModelItem {
     name: string
     size: number
@@ -131,6 +141,8 @@ export interface ModelItem {
     digest: string
     /** VRAM consumed by the model when loaded (bytes). */
     sizeVram: number | null
+    /** Reported for loaded and unloaded models by an engine that plans it (Magnitude). */
+    placement?: ModelPlacement
     /** Timestamp when the engine will auto-unload this model. */
     expiresAt: string | null
     /** User-configured keep_alive duration sent when loading the model. */

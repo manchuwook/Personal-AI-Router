@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"nvpair-shared/engines"
+	"nvpair-shared/noderec"
 	"nvpair-tui/rpc"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -56,6 +57,9 @@ type modelsResult struct {
 	ModelsByEngine     map[string][]string `json:"modelsByEngine"`
 	LoadedByEngine     map[string][]string `json:"loadedByEngine"`
 	DownloadedByEngine map[string][]string `json:"downloadedByEngine"`
+	// PlacementByEngine is where each engine holds its models' weights, by
+	// engine and then model. Only Magnitude reports it.
+	PlacementByEngine map[string]map[string]noderec.ModelPlacement `json:"placementByEngine"`
 }
 
 // engineOp is one lifecycle request and how to describe it to the operator.

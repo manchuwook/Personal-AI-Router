@@ -82,7 +82,17 @@ on it is not.
   with the desktop app, so the manifest declares no uninstall. `engine:uninstall`
   is refused, and `engine:uninstall-managed` leaves Magnitude in place without
   reporting a failure.
-- **Updates.** PAIR does not check for Magnitude releases.
+- **Placement.** `models list --json` also says how much of each model's weights
+  goes to GPU memory, RAM and SSD, loaded or not. The manifest's
+  `result.placement` turns that into `placementByEngine`. A model Magnitude is
+  still assessing, or one that does not fit, has no entry.
+- **Updates.** PAIR does not check for Magnitude releases or install them.
+  Magnitude updates itself: while `magnitude serve` runs from a CLI-only install
+  it downloads a new release, waits until no request is running, and restarts in
+  place. To stop that, set `"autoDownloadUpdates": false` in
+  `~/.magnitude/config.json` and run `magnitude update install` when you want one.
+  The manifest gives the health probe a 30-second `grace_s` so a restart neither
+  raises a warning nor empties the model lists. A longer absence does both.
 
 ### vLLM
 
@@ -384,7 +394,7 @@ Requests (caller → service):
 | `engine:logs` | `{ engine }` | `{ lines: [LogLine] }` |
 | `engine:errors` | — | `{ errors: [ServiceError] }` |
 | `engine:catalog` | `{ engine, platform?, arch?, query?, modelSource? }` | `{ models: [{ id, name, author, url, size?, downloads, likes, updatedAt, tags, family?, parameterSize?, appleOnly? }], source, platform?, arch?, fetchedAt?, searchable?, query? }` — the models an engine can **download**, as opposed to `engine:models`, which reports what is already installed. Ollama, LM Studio, and vLLM have fixed sources; llama.cpp uses its selected source. Ollama's has no public API, so it is a locked list compiled into this binary from `catalog/ollama-models.json`, regenerated on demand by a developer (`npm run scrape:ollama-models` in `desktop/`) who reviews the diff; serving it needs no network. LM Studio's catalog *is* the `lmstudio-community` Hugging Face org, whose repo ids are exactly what `lms get` accepts, so it is fetched live and cached for six hours, with concurrent callers coalesced onto one request, a failed attempt — with or without a list to fall back on — followed by a backoff before the next. vLLM serves Hugging Face repos by their repo id: its browse list is the open, text-generating safetensors repos of `Qwen`, `nvidia`, `mistralai`, `microsoft` and `ibm-granite` (both `text-generation` and `image-text-to-text`), with parameter count and size, and, like llama.cpp, a `query` searches all of Hugging Face under the same rules. llama.cpp downloads any GGUF repo as `repo:quantization`; its Hugging Face browse list is the GGUF repos of `ggml-org`, `bartowski`, and `unsloth`, fetched and cached the same way, keeping only open, text-generating repos that ship a `Q4_K_M` file, each offered as `repo:Q4_K_M`. Both llama.cpp and vLLM are `searchable`. llama.cpp queries use its selected Hugging Face or ModelScope source; vLLM queries use Hugging Face. Each query is cached separately (the 20 most recently used are kept), and the reply echoes it. A query longer than 100 characters is refused rather than shortened, since a shortened one searches for something the operator did not type. Other sources ignore a query and return their whole list for the client to filter. `platform` and `arch` are the GOOS and GOARCH the models will be **installed on**, which is not always this host — a client driving a peer should name that peer. Omitting both means this host; naming a platform without an arch leaves the arch unknown rather than borrowing this host's. MLX quantizations only install on Apple Silicon, so they are marked `appleOnly` and kept only for a `darwin`/`arm64` target — an Intel Mac does not get them; the reply echoes the `platform` and `arch` it filtered for. `name` is pull-ready: it can be handed to `pull_model` verbatim. An engine with no curated source is an error, not an empty list. The Ollama reply is a single multi-megabyte frame, so every hop on its path must allow `jsonrpc.WorkerFrameBytes`. |
-| `engine:models` | — | `{ models: [string], modelsByEngine: { <engine>: [string] }, loadedByEngine: { <engine>: [string] }, downloadedByEngine: { <engine>: [string] } }` — the flat de-duplicated union of every running engine's models, the per-engine breakdown keyed by engine name, and the per-engine set of models currently **loaded in memory** (all normalized from each engine's `list_models` / `loaded_models` action `result` spec). `modelsByEngine` carries a key for every running engine whose inventory was successfully queried, including an empty list = "running, no models available"; a missing key means not running / not queryable / invalid response. `loadedByEngine` uses the same known-empty distinction for residency and also omits engines with no loaded endpoint. For an engine with `advertised_models: "loaded"`, `modelsByEngine` holds only the served model's name, which is what a request may be routed to, and `downloadedByEngine` holds its `list_models` inventory, read whenever it is installed, running or not, so a model manager keeps its rows after an Eject. Its `loadedByEngine` names the served model by its `--model` (the `root` of vLLM's `/v1/models`), not a `--served-model-name` alias, so it matches the inventory, and is `[]` while it is stopped. A missing `downloadedByEngine` key means the inventory was not read. The `/v1/models` HTTP surface returns the same shape. |
+| `engine:models` | — | `{ models: [string], modelsByEngine: { <engine>: [string] }, loadedByEngine: { <engine>: [string] }, downloadedByEngine: { <engine>: [string] } }` — the flat de-duplicated union of every running engine's models, the per-engine breakdown keyed by engine name, and the per-engine set of models currently **loaded in memory** (all normalized from each engine's `list_models` / `loaded_models` action `result` spec). `modelsByEngine` carries a key for every running engine whose inventory was successfully queried, including an empty list = "running, no models available"; a missing key means not running / not queryable / invalid response. `loadedByEngine` uses the same known-empty distinction for residency and also omits engines with no loaded endpoint. For an engine with `advertised_models: "loaded"`, `modelsByEngine` holds only the served model's name, which is what a request may be routed to, and `downloadedByEngine` holds its `list_models` inventory, read whenever it is installed, running or not, so a model manager keeps its rows after an Eject. Its `loadedByEngine` names the served model by its `--model` (the `root` of vLLM's `/v1/models`), not a `--served-model-name` alias, so it matches the inventory, and is `[]` while it is stopped. A missing `downloadedByEngine` key means the inventory was not read. `placementByEngine: { <engine>: { <model>: { vramBytes, ramBytes, ssdBytes } } }` says where an engine holds each model's weights, loaded or not; the three sum to the weights and leave out context and working memory. Only an engine whose `loaded_models` declares `result.placement` (Magnitude) has an entry. An engine whose health probe sets `grace_s` keeps its last lists for that long after it stops answering. The `/v1/models` HTTP surface returns the same shape. |
 | `engine:remote-get-installed` | `{ node }` | `{ engines: [EngineStatus] }` fetched from the remote node over `ec` mTLS |
 | `engine:remote-install` | `{ node, engine, start? }` | `{ opId, status: EngineStatus }` after the remote install (live progress via `engine:remote-progress`) |
 | `engine:remote-check-updates` | `{ node, engine }` | The target's `engine:check-updates` result. The target identifies the installed version, applicable release, and vendor URL for an external installation. |
@@ -414,8 +424,8 @@ Notifications (service → caller): `engine:ready{version}`,
 `engine:models-changed{engine, models}` — pushed when one of an engine's
 model lists changes: what it serves (`modelsByEngine`), what is loaded in
 memory (`loadedByEngine`: explicit load/unload, JIT auto-load, or TTL/idle
-eviction) or what it has downloaded (`downloadedByEngine`), so a pull or delete
-is pushed too; `models` is the full `engine:models` shape so a consumer swaps
+eviction), what it has downloaded (`downloadedByEngine`), so a pull or delete
+is pushed too, or where a model's weights go (`placementByEngine`); `models` is the full `engine:models` shape so a consumer swaps
 its whole snapshot,
 `engine:install-progress{engine, stage, percent?, error?}` (`error` on the
 terminal `failed` frame),
@@ -557,7 +567,8 @@ Detect uses the manifest's `detect` paths. Install is one-shot and
 user-mode — an HTTPS download, verified against the manifest's `sha256`
 when one is pinned (an unpinned fetch runs with a loud warning). Start
 waits for the readiness probe, then runs a periodic health probe; an
-unexpected exit is reported. The bundled Ollama manifest allows up to ten
+unexpected exit is reported at once, and a failing probe once the manifest's
+`health.grace_s` has passed (none by default). The bundled Ollama manifest allows up to ten
 minutes for startup because GPU discovery can exceed the previous 30-second
 allowance on supported Windows systems. The deadline remains finite: if Ollama
 never serves its readiness endpoint, engine-manager stops the owned process and

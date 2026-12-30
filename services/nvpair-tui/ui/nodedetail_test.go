@@ -17,6 +17,7 @@ import (
 	"nvpair-tui/rpc"
 
 	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -2413,4 +2414,37 @@ func TestNodeDetail_ShowsModelSelectionWhenEngineIsEnabledWithoutModel(t *testin
 	d.refreshEngines()
 	assert.Contains(t, d.View(), "no model")
 	assert.NotContains(t, d.emptyModelsHint(), "start an engine")
+}
+
+// The placement columns come and go with the screen width and with what the
+// engines report, and the selected model stays selected through both.
+func TestModelRows_ShowWhereEachModelsWeightsGo(t *testing.T) {
+	d := localDetail()
+	d.models = modelsResult{
+		ModelsByEngine: map[string][]string{"magnitude": {"big", "small"}, "ollama": {"other"}},
+		LoadedByEngine: map[string][]string{"magnitude": {"big"}},
+		PlacementByEngine: map[string]map[string]noderec.ModelPlacement{
+			"magnitude": {"big": {VRAMBytes: 24 << 30, RAMBytes: 90 << 30, SSDBytes: 40 << 30}, "small": {VRAMBytes: 7 << 30}},
+		},
+	}
+	d.SetSize(120, 30)
+	d.modelTable.SetCursor(1)
+
+	require.Equal(t, []table.Row{
+		{"big", d.engineLabel("magnitude"), "yes", "24.0 GiB", "90.0 GiB", "40.0 GiB"},
+		{"small", d.engineLabel("magnitude"), "no", "7.0 GiB", "-", "-"},
+		{"other", d.engineLabel("ollama"), "?", "", "", ""},
+	}, d.modelTable.Rows())
+
+	d.SetSize(placementMinWidth-1, 30)
+	require.Len(t, d.modelTable.Columns(), 3)
+	require.Equal(t, "small", d.selectedModel().model)
+
+	d.SetSize(120, 30)
+	require.Len(t, d.modelTable.Columns(), 6)
+	require.Equal(t, "small", d.selectedModel().model)
+
+	d.models.PlacementByEngine = nil
+	d.refreshModels()
+	require.Len(t, d.modelTable.Columns(), 3)
 }

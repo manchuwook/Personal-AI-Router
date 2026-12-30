@@ -3,7 +3,8 @@
 
 import { memo } from 'react'
 import { Flex, Stack, Text } from '@nvidia/foundations-react-core'
-import type { CpuFallbackInfo, GpuInfo } from '@/ui/types/node-hardware'
+import { CHART_COLORS } from '@/ui/constants/colors'
+import type { CpuFallbackInfo, GpuInfo, SystemInfo } from '@/ui/types/node-hardware'
 
 const dotSize = '10px'
 
@@ -21,12 +22,38 @@ function ColorDot({ color }: { color: string }) {
     )
 }
 
+function SystemRow({ color, label, value }: { color?: string; label: string; value: string }) {
+    return (
+        <Flex align="center" gap="2">
+            {/* Storage has no ring, so its row keeps the dot's space empty. */}
+            {color ? <ColorDot color={color} /> : <div style={{ width: dotSize }} />}
+            <Text kind="body/regular/sm" className="text-subtle-color">
+                {label}
+            </Text>
+            <Text kind="body/semibold/sm">{value}</Text>
+        </Flex>
+    )
+}
+
+function SystemRows({ system }: { system: SystemInfo }) {
+    return (
+        <>
+            {system.memory && (
+                <SystemRow color={CHART_COLORS.MEMORY} label="RAM" value={system.memory} />
+            )}
+            {system.storage && <SystemRow label="Storage" value={system.storage} />}
+        </>
+    )
+}
+
 function NodeChartLegend({
     gpuInfo,
-    cpuFallbackInfo
+    cpuFallbackInfo,
+    system
 }: {
     gpuInfo: GpuInfo[]
     cpuFallbackInfo?: CpuFallbackInfo | null
+    system: SystemInfo
 }) {
     if (cpuFallbackInfo) {
         return (
@@ -41,16 +68,7 @@ function NodeChartLegend({
                         <Text kind="body/semibold/sm">{cpuFallbackInfo.usage}%</Text>
                     </Flex>
                 </Flex>
-                <Flex align="center" gap="2">
-                    <ColorDot color={cpuFallbackInfo.memoryColor} />
-                    <Text kind="body/regular/sm" className="text-subtle-color">
-                        RAM
-                    </Text>
-                    <Text kind="body/semibold/sm">
-                        {cpuFallbackInfo.memoryUsageFormatted} /{' '}
-                        {cpuFallbackInfo.memoryTotalFormatted}
-                    </Text>
-                </Flex>
+                <SystemRows system={system} />
             </Stack>
         )
     }
@@ -80,6 +98,11 @@ function NodeChartLegend({
                     </Flex>
                 </Stack>
             ))}
+            {(system.memory || system.storage) && (
+                <Stack gap="1">
+                    <SystemRows system={system} />
+                </Stack>
+            )}
         </Stack>
     )
 }

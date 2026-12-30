@@ -125,7 +125,7 @@ func (d *directory) promote(candidateID string, n noderec.DirectoryNode) (remove
 	if present {
 		if sameModelSource(old, n) {
 			n.Models, n.ModelsByEngine, n.LoadedByEngine = old.Models, old.ModelsByEngine, old.LoadedByEngine
-			n.DownloadedByEngine = old.DownloadedByEngine
+			n.DownloadedByEngine, n.PlacementByEngine = old.DownloadedByEngine, old.PlacementByEngine
 		}
 		n.LastSeen = old.LastSeen
 	}
@@ -206,7 +206,7 @@ func (d *directory) applyLocalInfo(info noderec.NodeInfo) (noderec.DirectoryNode
 		return node, localInfoMissing
 	}
 	previous := node
-	node.GPUs, node.CPU, node.Memory = info.GPUs, info.CPU, info.Memory
+	node.GPUs, node.CPU, node.Memory, node.Storage = info.GPUs, info.CPU, info.Memory, info.Storage
 	result := localInfoUnchanged
 	if !previous.Equals(node) {
 		node.LastSeen = time.Now().Unix()
@@ -246,7 +246,8 @@ func (d *directory) applyModels(hostUUID, ip string, emPort int, inventory model
 	if sameStringSet(n.Models, inventory.models) &&
 		sameByEngine(n.ModelsByEngine, inventory.byEngine) &&
 		sameByEngine(n.LoadedByEngine, inventory.loadedByEngine) &&
-		sameByEngine(n.DownloadedByEngine, inventory.downloadedByEngine) {
+		sameByEngine(n.DownloadedByEngine, inventory.downloadedByEngine) &&
+		noderec.SamePlacements(n.PlacementByEngine, inventory.placementByEngine) {
 		return n, false, true
 	}
 	inventory.applyTo(&n)

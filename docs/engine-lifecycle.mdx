@@ -157,6 +157,12 @@ When you install an engine, consider the following:
   tunes it for your GPU. Requests wait until it is ready. Later loads reuse the
   result.
 
+  Magnitude can run a model that is too large for your GPU by keeping part of it
+  in RAM, and for some models by reading part of it from your SSD as it runs.
+  Each Magnitude model in PAIR shows how its weights would be split between
+  **VRAM**, **RAM**, and **SSD** on that machine, before you load it. The sizes
+  leave out the memory the conversation itself needs.
+
   The Magnitude desktop app and `magnitude serve` share one server. If the app is
   already open, PAIR sends requests to it, but cannot stop it. Close the app
   first if you want PAIR to start and stop Magnitude. If you set a different port
@@ -263,7 +269,7 @@ that time. In the TUI, press **Shift+U** after the cooldown.
 | LM Studio | The stable release for the installed product and platform. LM Studio's desktop app and its headless daemon (`llmster`) have separate releases. PAIR can update its own headless installation. If the daemon is still running after a PAIR reinstall, PAIR verifies that the running executable belongs to the retained installation before offering **Update**. |
 | llama.cpp | The latest stable upstream build. For managed installs, PAIR needs matching archives and checksums for your platform and CUDA variant. A CUDA build can move to a newer CUDA release with the same major version, such as 13.4 to 13.5, when both the server and CUDA runtime archives are published for it. When those files are unavailable, it can offer the bundled build if that build is newer than yours. |
 | vLLM | For a managed install, the newest stable release with compatible packages. Linux needs a wheel supported by the installed NVIDIA driver. Apple Silicon needs matching vLLM and vLLM-Metal wheels. For an external install, PAIR checks the upstream release for that platform. |
-| Magnitude | None. Update Magnitude from its own app or installer. |
+| Magnitude | None. Magnitude updates itself while it runs: it waits until no request is running, then restarts. PAIR keeps showing its models and holds back a health warning for 30 seconds while it does. To turn that off, set `"autoDownloadUpdates": false` in `~/.magnitude/config.json`, then run `magnitude update install` when you want an update. The Magnitude desktop app has its own update settings. |
 
 On Windows, uninstalling PAIR and answering **No** to removing data retains installed engine files
 and models. Setup asks PAIR to exit and waits for its engines to stop. If a

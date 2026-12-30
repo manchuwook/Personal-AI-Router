@@ -140,7 +140,10 @@ A remote node's models come from the discovery snapshot, which the broker
 enriches from each peer's engine manager — no extra request. This machine's come
 from `engine:models` and stay live through `engine:models-changed`.
 
-The detail screen shows GPU, CPU, and memory information supplied by the broker.
+The detail screen shows GPU, CPU, memory, and storage information supplied by the
+broker. When an engine reports where its models' weights go (Magnitude does) and
+the screen is at least 100 columns wide, the models list adds VRAM, RAM, and SSD
+columns.
 It updates as new measurements arrive, including authenticated peer measurements
 and public previews for eligible unpaired discoveries and manual entries. If the
 node disappears or the broker invalidates its measurements, the screen clears

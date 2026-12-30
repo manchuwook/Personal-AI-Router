@@ -7,7 +7,7 @@ import SvgLineChart, { type MetricDataset } from '@/ui/components/SvgLineChart'
 import type { NodeItem } from '@/shared/types/nodes'
 import { useMetricsStore } from '@/ui/stores/metrics.store'
 import { getGpuColor, getVramColor } from '@/ui/utils/colors'
-import { formatBytes } from '@/ui/utils/formatters'
+import { formatBytes, formatStorage } from '@/ui/utils/formatters'
 import { CHART_COLORS } from '@/ui/constants/colors'
 
 export default function NodePerformance({
@@ -79,11 +79,6 @@ export default function NodePerformance({
     }, [nodeMetrics])
 
     const hardwareInfo = useMemo(() => {
-        const totalStorage = node.topology.storage.reduce(
-            (sum, storage) => sum + storage.capacity,
-            0
-        )
-
         // Helper to get the latest value from a metric data array
         const getLatestValue = (data: { timestamp: number; value: number }[]) => {
             if (data.length === 0) return 0
@@ -115,7 +110,8 @@ export default function NodePerformance({
             memory: formatBytes(node.topology.ram, 1),
             memoryTotal: node.topology.ram,
             memoryUsage: nodeMetrics ? getLatestValue(nodeMetrics.memoryUsage) : 0,
-            storage: formatBytes(totalStorage, 1)
+            storage: formatStorage(node.topology.storage, nodeMetrics?.storage),
+            storageReadRate: nodeMetrics?.storage?.readBytesPerSecond ?? null
         }
     }, [node, nodeMetrics])
 
@@ -329,6 +325,20 @@ export default function NodePerformance({
                         </Text>
                     </Stack>
                 </Flex>
+
+                {/* Storage: text only, since bytes per second has no place on a percentage
+                    chart. The indent lines it up with the entries that have a dot. */}
+                {hardwareInfo.storage && (
+                    <Stack className="pl-5">
+                        <Text kind="body/semibold/sm">Storage</Text>
+                        <Text kind="body/regular/sm">{hardwareInfo.storage}</Text>
+                        {hardwareInfo.storageReadRate !== null && (
+                            <Text kind="body/regular/sm">
+                                Reading {formatBytes(hardwareInfo.storageReadRate, 1)}/s
+                            </Text>
+                        )}
+                    </Stack>
+                )}
             </Stack>
         </Flex>
     )

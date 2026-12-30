@@ -80,7 +80,7 @@ They do not imply a WebSocket connection. Browser clients are not supported.
   change provenance. Broker snapshots carry optional full
   hardware in `info`, and live `discovery:node-info` updates refresh the same
   record. Electron matches record ID, verification, and verified host identity
-  before projecting GPU, CPU, memory, and VRAM fields. Workers collect local
+  before projecting GPU, CPU, memory, VRAM, and storage fields. Workers collect local
   IPC measurements, pinned peer measurements, and sanitized unverified previews.
   The broker's `info.observedAt` supplies a stable Unix millisecond display
   observation time, independently of GPU sample age.
@@ -205,7 +205,7 @@ Errors originating on the peer are cleared by that peer.
 
 ### `pairApi.metrics`
 
-- `onUpdate(callback)` reports node CPU, memory, GPU, and VRAM metrics.
+- `onUpdate(callback)` reports node CPU, memory, GPU, VRAM, and storage metrics.
 
 ## Logical invoke channels
 

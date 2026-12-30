@@ -751,7 +751,7 @@ func (d *daemon) publishPeerInfo(candidateID string, sample peerInfoSample) {
 		DiscoveryRecordID: sample.recordID, IdentityVerification: noderec.IdentityPinned,
 		HostUUID: info.HostUUID, ClusterUUID: *info.ClusterUUID, Trusted: true,
 		Name: info.Peer.Name, IP: info.Peer.Addresses[0], IPs: info.Peer.Addresses, Services: services,
-		GPUs: info.GPUs, CPU: info.CPU, Memory: info.Memory,
+		GPUs: info.GPUs, CPU: info.CPU, Memory: info.Memory, Storage: info.Storage,
 	}
 	d.recordPeerInfoSuccess(info.HostUUID)
 	previous, present := d.dir.get(info.HostUUID)
@@ -1127,6 +1127,7 @@ func (d *daemon) publishSelfLocked() {
 	}
 	if d.localInfo != nil && d.localInfo.HostUUID == rec.HostUUID {
 		node.GPUs, node.CPU, node.Memory = d.localInfo.GPUs, d.localInfo.CPU, d.localInfo.Memory
+		node.Storage = d.localInfo.Storage
 	}
 	// Publication never waits for HTTP while holding selfMu. The model sweep
 	// refreshes the owned engine-manager independently and retains its last answer.
@@ -1286,10 +1287,11 @@ func (d *daemon) fetchModels(ip string, port int, clusterUUID string) (modelInve
 		return modelInventory{}, false
 	}
 	var body struct {
-		Models             []string            `json:"models"`
-		ModelsByEngine     map[string][]string `json:"modelsByEngine"`
-		LoadedByEngine     map[string][]string `json:"loadedByEngine"`
-		DownloadedByEngine map[string][]string `json:"downloadedByEngine"`
+		Models             []string                                     `json:"models"`
+		ModelsByEngine     map[string][]string                          `json:"modelsByEngine"`
+		LoadedByEngine     map[string][]string                          `json:"loadedByEngine"`
+		DownloadedByEngine map[string][]string                          `json:"downloadedByEngine"`
+		PlacementByEngine  map[string]map[string]noderec.ModelPlacement `json:"placementByEngine"`
 	}
 	reader := io.LimitReader(resp.Body, modelsMaxResponseBytes)
 	if err := json.NewDecoder(reader).Decode(&body); err != nil {
@@ -1297,7 +1299,7 @@ func (d *daemon) fetchModels(ip string, port int, clusterUUID string) (modelInve
 	}
 	inventory := modelInventory{
 		models: body.Models, byEngine: body.ModelsByEngine, loadedByEngine: body.LoadedByEngine,
-		downloadedByEngine: body.DownloadedByEngine,
+		downloadedByEngine: body.DownloadedByEngine, placementByEngine: body.PlacementByEngine,
 	}
 	if scheme == "https" {
 		d.mesh.Refresh()

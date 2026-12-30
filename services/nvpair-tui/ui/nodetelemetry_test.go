@@ -70,3 +70,13 @@ func TestHumanBytes_FormatsByteCounts(t *testing.T) {
 	test("three digits omit the decimal", 128*(1<<30), "128 GiB")
 	test("four TiB", 4*(1<<40), "4.0 TiB")
 }
+
+func TestHardwareSummary_ShowsStorageAndItsReadRate(t *testing.T) {
+	rate := uint64(3 << 30)
+	info := noderec.NodeInfo{Storage: &noderec.StorageInfo{TotalBytes: 4 << 40, FreeBytes: 426 << 30, ReadBytesPerSecond: &rate}}
+
+	assert.Contains(t, strings.Join(hardwareSummary(info), "\n"), "426 GiB free / 4.0 TiB  reading 3.0 GiB/s")
+
+	info.Storage.ReadBytesPerSecond = nil
+	assert.NotContains(t, strings.Join(hardwareSummary(info), "\n"), "reading")
+}

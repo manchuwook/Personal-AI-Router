@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"nvpair-shared/enginesettings"
+	"nvpair-shared/noderec"
 	"nvpair-tui/rpc"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -170,6 +171,8 @@ type detailModelRow struct {
 	// loadKnown is whether the engine reports what it has in memory at all.
 	// One with no way to say leaves loaded meaningless, not false.
 	loadKnown bool
+	// placement is where the weights go, nil when the engine does not say.
+	placement *noderec.ModelPlacement
 }
 
 // detailDownload is one model download in flight, named the way a cancel
@@ -280,7 +283,7 @@ func newNodeDetail(client *rpc.Client, node nodeRow) *nodeDetail {
 		client:        client,
 		node:          node,
 		engineTable:   newTable(detailEngineColumns(defaultTableWidth, !node.self)),
-		modelTable:    newTable(detailModelColumns(defaultTableWidth)),
+		modelTable:    newTable(detailModelColumns(defaultTableWidth, false)),
 		input:         ti,
 		refreshGen:    detailRefreshes,
 		engineUpdates: make(map[string]*engineUpdateState),
@@ -295,6 +298,7 @@ func newNodeDetail(client *rpc.Client, node nodeRow) *nodeDetail {
 		ModelsByEngine:     node.modelsByEngine,
 		LoadedByEngine:     node.loadedByEngine,
 		DownloadedByEngine: node.downloadedByEngine,
+		PlacementByEngine:  node.placementByEngine,
 	}
 	d.refreshModels()
 	return d
@@ -321,12 +325,22 @@ func detailEngineColumns(w int, remote bool) []table.Column {
 	return layoutColumns(w, cols)
 }
 
-func detailModelColumns(w int) []table.Column {
-	return layoutColumns(w, []column{
+// placementMinWidth is the narrowest screen that fits the placement columns and
+// still shows a usable part of the model name.
+const placementMinWidth = 100
+
+// detailModelColumns lays out the models table. The placement columns say where
+// each model's weights go, and appear only when an engine reports it.
+func detailModelColumns(w int, placement bool) []table.Column {
+	cols := []column{
 		flexCol("MODEL", 12, 2),
 		fixedCol("ENGINE", 10),
 		fixedCol("LOADED", 6),
-	})
+	}
+	if placement {
+		cols = append(cols, fixedCol("VRAM", 9), fixedCol("RAM", 9), fixedCol("SSD", 9))
+	}
+	return layoutColumns(w, cols)
 }
 
 // remote reports whether this detail screen targets another machine, which
@@ -442,6 +456,7 @@ func (d *nodeDetail) followNode(row nodeRow, found bool) {
 				Models: row.models, ModelsByEngine: row.modelsByEngine,
 				LoadedByEngine:     row.loadedByEngine,
 				DownloadedByEngine: row.downloadedByEngine,
+				PlacementByEngine:  row.placementByEngine,
 			}
 			d.refreshModels()
 		}
@@ -501,8 +516,8 @@ func (d *nodeDetail) SetSize(w, h int) {
 	d.width, d.height = w, h
 	d.engineTable.SetColumns(detailEngineColumns(w, d.remote()))
 	d.engineTable.SetWidth(w)
-	d.modelTable.SetColumns(detailModelColumns(w))
 	d.modelTable.SetWidth(w)
+	d.refreshModels()
 	// The browser replaces this whole screen, so it has to follow a resize too;
 	// sizing it only when it opens left it at its original dimensions.
 	if d.catalog != nil {
@@ -2036,7 +2051,8 @@ func (d *nodeDetail) refreshModels() {
 		slices.Sort(models)
 		for _, m := range models {
 			d.modelRows = append(d.modelRows,
-				detailModelRow{engine: engine, model: m, loaded: loaded[m], loadKnown: known})
+				detailModelRow{engine: engine, model: m, loaded: loaded[m], loadKnown: known,
+					placement: placementOf(d.models, engine, m)})
 		}
 	}
 
@@ -2054,6 +2070,20 @@ func (d *nodeDetail) refreshModels() {
 		}
 	}
 
+	width := d.width
+	if width == 0 {
+		width = defaultTableWidth
+	}
+	placement := width >= placementMinWidth && slices.ContainsFunc(d.modelRows,
+		func(r detailModelRow) bool { return r.placement != nil })
+	columns := detailModelColumns(width, placement)
+	if len(columns) != len(d.modelTable.Columns()) {
+		// The table draws as it takes new columns, and a row left with more
+		// cells than there are columns makes that panic.
+		d.modelTable.SetRows(nil)
+	}
+	d.modelTable.SetColumns(columns)
+
 	rows := make([]table.Row, 0, len(d.modelRows))
 	for _, r := range d.modelRows {
 		engine := d.engineLabel(r.engine)
@@ -2065,7 +2095,11 @@ func (d *nodeDetail) refreshModels() {
 		if r.loadKnown {
 			loaded = yesNo(r.loaded)
 		}
-		rows = append(rows, table.Row{r.model, engine, loaded})
+		row := table.Row{r.model, engine, loaded}
+		if placement {
+			row = append(row, placementCells(r.placement)...)
+		}
+		rows = append(rows, row)
 	}
 	// Put the cursor back on whatever was highlighted. This list is sorted and
 	// rebuilt wholesale on every engine:models-changed and every discovery
@@ -2077,6 +2111,32 @@ func (d *nodeDetail) refreshModels() {
 	d.modelTable.SetRows(rows)
 	d.restoreModelSelection(selected)
 	restoreCursor(&d.modelTable, len(rows))
+}
+
+// placementOf is where an engine holds a model's weights, or nil when it does
+// not say.
+func placementOf(res modelsResult, engine, model string) *noderec.ModelPlacement {
+	if p, ok := res.PlacementByEngine[engine][model]; ok {
+		return &p
+	}
+	return nil
+}
+
+// placementCells are the VRAM, RAM and SSD cells of one model: blank when the
+// engine does not say, and a dash for a place that holds none of it.
+func placementCells(p *noderec.ModelPlacement) []string {
+	if p == nil {
+		return []string{"", "", ""}
+	}
+	cells := make([]string, 0, 3)
+	for _, bytes := range []uint64{p.VRAMBytes, p.RAMBytes, p.SSDBytes} {
+		if bytes == 0 {
+			cells = append(cells, "-")
+		} else {
+			cells = append(cells, humanBytes(bytes))
+		}
+	}
+	return cells
 }
 
 // engineLabel is an engine key in the vocabulary the rest of the screen uses.

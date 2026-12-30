@@ -129,6 +129,7 @@ type nodeRow struct {
 	modelsByEngine     map[string][]string
 	loadedByEngine     map[string][]string
 	downloadedByEngine map[string][]string
+	placementByEngine  map[string]map[string]noderec.ModelPlacement
 }
 
 // modelCount is the number of distinct models the node advertises.
@@ -174,6 +175,7 @@ func mergeNodes(in nodeFeeds) []nodeRow {
 		row.modelsByEngine = d.ModelsByEngine
 		row.loadedByEngine = d.LoadedByEngine
 		row.downloadedByEngine = d.DownloadedByEngine
+		row.placementByEngine = d.PlacementByEngine
 		row.info = d.Info
 		row.infoReceivedAt = d.infoReceivedAt
 		row.presence = discoveredPresence(d)

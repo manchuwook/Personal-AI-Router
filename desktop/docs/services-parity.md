@@ -665,6 +665,10 @@ safety-net timeout (`pending-actions.store.ts`). Loaded state carries no
 `sizeVram`/`expiresAt` — the backend delivers the simpler `loadedByEngine`
 name-set, not structured details.
 
+Magnitude also reports where each model's weights go. `placementByEngine` arrives
+by the same two routes, and becomes `ModelItem.placement`, which `ModelRow` draws
+as a VRAM, RAM and SSD bar for loaded and unloaded models alike.
+
 vLLM advertises only the model it is serving, so its `modelsByEngine` entry is
 that one name, for routing. Its whole downloaded list arrives as
 `downloadedByEngine`, read even while it is stopped, and `modelsForEngine`

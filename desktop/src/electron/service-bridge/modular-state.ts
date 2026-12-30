@@ -10,7 +10,8 @@ import type {
     EngineType,
     EngineUpdateAvailable,
     EngineUpdateCheckFailure,
-    ModelItem
+    ModelItem,
+    ModelPlacement
 } from '@/shared/types/engines'
 import type { LogEntry, LogPage } from '@/shared/types/log'
 import type { NodeItemMetrics } from '@/shared/types/metrics'
@@ -137,10 +138,19 @@ function factsProcessStatus(facts: {
     return facts.installed ? 'stopped' : 'not-installed'
 }
 
+/** The drive that holds the node's home directory, where engines keep models by default. */
+interface ModularStorage {
+    totalBytes: number
+    freeBytes: number
+    /** Null when the node's platform reports no read rate. */
+    readBytesPerSecond: number | null
+}
+
 interface NodeHardware {
     gpus: ModularGpu[]
     cpu: ModularCpu | null
     memory: ModularMemory | null
+    storage: ModularStorage | null
     telemetryTimestamp?: number
     // Node-level list of inference-ready hardware ids from broker hardware, mapped
     // straight to SystemTopology.inferenceHardwareIds. undefined = the backend
@@ -218,6 +228,10 @@ interface ModularNode extends NodeHardware {
     // a missing key means it was not read. Mirrors
     // noderec.DirectoryNode.DownloadedByEngine.
     downloadedByEngine: Record<string, string[]>
+    // Where each engine holds its models' weights, keyed by engine and then by
+    // model name, carried on `AvailableNode.placementByEngine`. Only Magnitude
+    // reports it. Mirrors noderec.DirectoryNode.PlacementByEngine.
+    placementByEngine: Record<string, Record<string, ModelPlacement>>
     engines: Record<ProxyEngine, EnginePresence>
     lastSeen: number
 }
@@ -334,6 +348,26 @@ function parseModelsByEngine(value: JsonValue | undefined): Record<string, strin
     const out: Record<string, string[]> = {}
     for (const [engine, list] of Object.entries(obj)) {
         out[engine] = stringArrayValue(list)
+    }
+    return out
+}
+
+function parsePlacementByEngine(
+    value: JsonValue | undefined
+): Record<string, Record<string, ModelPlacement>> {
+    const out: Record<string, Record<string, ModelPlacement>> = {}
+    for (const [engine, models] of Object.entries(objectValue(value) ?? {})) {
+        const placements: Record<string, ModelPlacement> = {}
+        for (const [model, entry] of Object.entries(objectValue(models) ?? {})) {
+            const placement = objectValue(entry)
+            if (!placement) continue
+            placements[model] = {
+                vramBytes: numberValue(placement.vramBytes),
+                ramBytes: numberValue(placement.ramBytes),
+                ssdBytes: numberValue(placement.ssdBytes)
+            }
+        }
+        out[engine] = placements
     }
     return out
 }
@@ -505,6 +539,14 @@ function loadedNamesForEngine(node: ModularNode | undefined, engineType: EngineT
     return new Set(node?.loadedByEngine[engineManagerName(engineType)] ?? [])
 }
 
+/** Where a node's engine holds each model's weights, by model name. */
+function placementsForEngine(
+    node: ModularNode | undefined,
+    engineType: EngineType
+): Record<string, ModelPlacement> {
+    return node?.placementByEngine[engineManagerName(engineType)] ?? {}
+}
+
 function sameStringList(left: string[], right: string[]): boolean {
     if (left.length !== right.length) return false
     for (let index = 0; index < left.length; index += 1) {
@@ -604,6 +646,17 @@ function memoryValue(value: JsonValue | undefined): ModularMemory | null {
     }
 }
 
+function storageValue(value: JsonValue | undefined): ModularStorage | null {
+    const obj = objectValue(value)
+    if (!obj) return null
+    const rate = obj.read_bytes_per_second
+    return {
+        totalBytes: numberValue(obj.total_bytes),
+        freeBytes: numberValue(obj.free_bytes),
+        readBytesPerSecond: typeof rate === 'number' ? rate : null
+    }
+}
+
 function normalizeLastSeen(value: number): number {
     if (value <= 0) return Date.now()
     return value < 10_000_000_000 ? value * 1000 : value
@@ -643,11 +696,12 @@ function sameHardwareInventory(left: NodeHardware, right: NodeHardware): boolean
         sameGpuList(left.gpus, right.gpus) &&
         sameCpu(left.cpu, right.cpu) &&
         sameMemory(left.memory, right.memory) &&
+        left.storage?.totalBytes === right.storage?.totalBytes &&
         sameInferenceHardwareIds(left.inferenceHardwareIds, right.inferenceHardwareIds)
     )
 }
 
-function modelItem(name: string, loaded = false): ModelItem {
+function modelItem(name: string, loaded = false, placement?: ModelPlacement): ModelItem {
     return {
         name,
         size: 0,
@@ -658,6 +712,7 @@ function modelItem(name: string, loaded = false): ModelItem {
         family: '',
         digest: '',
         sizeVram: null,
+        ...(placement ? { placement } : {}),
         expiresAt: null,
         expiry: '10m',
         capabilities: []
@@ -699,7 +754,9 @@ function toNodeItem(node: ModularNode, selfId: string | null): NodeItem {
                 vramTotal: gpu.vramBytes
             })),
             ram: node.memory?.totalBytes ?? 0,
-            storage: [],
+            storage: node.storage
+                ? [{ name: 'Home drive', capacity: node.storage.totalBytes }]
+                : [],
             inferenceHardwareIds: node.inferenceHardwareIds
         },
         // The local node's OS is known from the running process; the backend's
@@ -719,6 +776,14 @@ function toMetrics(node: ModularNode, timestamp: number): NodeItemMetrics {
         timestamp,
         cpuUtilization: node.cpu?.utilizationPercent ?? 0,
         memoryUsage,
+        ...(node.storage
+            ? {
+                  storage: {
+                      freeBytes: node.storage.freeBytes,
+                      readBytesPerSecond: node.storage.readBytesPerSecond
+                  }
+              }
+            : {}),
         gpuUtilization: node.gpus.map((gpu, index) => ({
             id: `${node.id}:gpu:${index}`,
             value: gpu.utilizationPercent
@@ -805,6 +870,7 @@ function parseProxyNode(params: JsonValue | undefined, engine: ProxyEngine): Mod
         // broker-enriched value is preserved across the proxy merge (see mergeNode).
         loadedByEngine: {},
         downloadedByEngine: {},
+        placementByEngine: {},
         nodeInfoPort: 0,
         nodeInfoUp: false,
         // A proxy `node/*` event carries no broker ranking; its `Addresses` are
@@ -819,6 +885,7 @@ function parseProxyNode(params: JsonValue | undefined, engine: ProxyEngine): Mod
         gpus: [],
         cpu: null,
         memory: null,
+        storage: null,
         engines,
         lastSeen: Date.now()
     }
@@ -845,6 +912,7 @@ function nodeHardwareValue(
         gpus: gpuArrayValue(info.GPUs),
         cpu: cpuValue(info.cpu),
         memory: memoryValue(info.memory),
+        storage: storageValue(info.storage),
         inferenceHardwareIds: optionalStringArrayValue(info.inference_hardware_ids),
         telemetryTimestamp: observedAt > 0 ? observedAt : undefined
     }
@@ -890,6 +958,7 @@ function parseBrokerNode(params: JsonValue | undefined): ModularNode | null {
         gpus: hardware?.gpus ?? [],
         cpu: hardware?.cpu ?? null,
         memory: hardware?.memory ?? null,
+        storage: hardware?.storage ?? null,
         inferenceHardwareIds: hardware?.inferenceHardwareIds,
         telemetryTimestamp: hardware?.telemetryTimestamp,
         // Broker `AvailableNode.models`: the node's model list, enriched by its
@@ -910,6 +979,7 @@ function parseBrokerNode(params: JsonValue | undefined): ModularNode | null {
         // Broker `AvailableNode.downloadedByEngine`: what a vLLM peer has
         // downloaded, reported even while it is stopped. `omitempty` on the wire.
         downloadedByEngine: parseModelsByEngine(obj.downloadedByEngine),
+        placementByEngine: parsePlacementByEngine(obj.placementByEngine),
         engines: emptyEngines(),
         lastSeen: normalizeLastSeen(numberValue(obj.lastSeen) || numberValue(obj.last_seen))
     }
@@ -964,6 +1034,7 @@ function sameNode(left: ModularNode, right: ModularNode): boolean {
         // unchanged) must still count as a node change so the loaded dot updates.
         sameModelsByEngine(left.loadedByEngine, right.loadedByEngine) &&
         sameModelsByEngine(left.downloadedByEngine, right.downloadedByEngine) &&
+        samePlacementByEngine(left.placementByEngine, right.placementByEngine) &&
         sameEngines(left.engines, right.engines)
     )
 }
@@ -984,6 +1055,29 @@ function sameModelsByEngine(
         if (!(key in right) || !sameStringList(left[key], right[key])) return false
     }
     return true
+}
+
+function samePlacementByEngine(
+    left: Record<string, Record<string, ModelPlacement>>,
+    right: Record<string, Record<string, ModelPlacement>>
+): boolean {
+    const leftEngines = Object.keys(left)
+    if (leftEngines.length !== Object.keys(right).length) return false
+    return leftEngines.every(engine => {
+        if (!(engine in right)) return false
+        const models = Object.keys(left[engine])
+        if (models.length !== Object.keys(right[engine]).length) return false
+        return models.every(model => {
+            if (!(model in right[engine])) return false
+            const a = left[engine][model]
+            const b = right[engine][model]
+            return (
+                a.vramBytes === b.vramBytes &&
+                a.ramBytes === b.ramBytes &&
+                a.ssdBytes === b.ssdBytes
+            )
+        })
+    })
 }
 
 class ModularBridgeState {
@@ -2054,7 +2148,11 @@ class ModularBridgeState {
         // row to idle. The loaded set is seeded by discovery self-enrichment and
         // kept fresh by {@link applyLocalModelSnapshot}.
         const loaded = loadedNamesForEngine(nodeId ? this.nodes.get(nodeId) : undefined, engineType)
-        const items = modelNames.map(name => modelItem(name, loaded.has(name)))
+        const placements = placementsForEngine(
+            nodeId ? this.nodes.get(nodeId) : undefined,
+            engineType
+        )
+        const items = modelNames.map(name => modelItem(name, loaded.has(name), placements[name]))
         this.localManagerModels.set(engineType, items)
         if (!nodeId) return
         emitBridgePush('engines:state-changed', {
@@ -2091,7 +2189,8 @@ class ModularBridgeState {
         const next: ModularNode = {
             ...node,
             loadedByEngine,
-            downloadedByEngine: { ...node.downloadedByEngine, ...downloadedByEngine }
+            downloadedByEngine: { ...node.downloadedByEngine, ...downloadedByEngine },
+            placementByEngine: parsePlacementByEngine(models.placementByEngine)
         }
         this.nodes.set(nodeId, next)
         for (const engine of PROXY_ENGINES) {
@@ -2196,11 +2295,12 @@ class ModularBridgeState {
 
     private toEngineModels(node: ModularNode, engine: ProxyEngine): EngineModels {
         const loaded = loadedNamesForEngine(node, engine)
+        const placements = placementsForEngine(node, engine)
         return {
             engineType: engine,
             nodeId: node.id,
             models: this.modelsForEngine(node, engine).map(name =>
-                modelItem(name, loaded.has(name))
+                modelItem(name, loaded.has(name), placements[name])
             ),
             // An engine whose list is read from disk is listed while stopped, so
             // an empty list reads as "nothing downloaded". That is true only when
@@ -2239,11 +2339,13 @@ class ModularBridgeState {
                 // only); stamp `'loaded'` from the self node's discovery/push
                 // loaded set so the local card reflects in-memory residency too.
                 const loaded = loadedNamesForEngine(node, engine)
+                const placements = placementsForEngine(node, engine)
                 return {
                     engineType: engine,
                     nodeId,
                     models: cached.map(item => ({
                         ...item,
+                        placement: placements[item.name],
                         status: loaded.has(item.name) ? 'loaded' : 'idle'
                     })),
                     inventoryKnown: true
@@ -2893,6 +2995,7 @@ class ModularBridgeState {
             gpus: existing.gpus,
             cpu: existing.cpu,
             memory: existing.memory,
+            storage: existing.storage,
             inferenceHardwareIds: existing.inferenceHardwareIds,
             telemetryTimestamp: existing.telemetryTimestamp,
             // A proxy event carries no model list (models-http); keep the
@@ -2902,6 +3005,7 @@ class ModularBridgeState {
             modelsByEngine: existing.modelsByEngine,
             loadedByEngine: existing.loadedByEngine,
             downloadedByEngine: existing.downloadedByEngine,
+            placementByEngine: existing.placementByEngine,
             engines: setEngine(existing.engines, engine, next.engines[engine]),
             lastSeen: Math.max(existing.lastSeen, next.lastSeen)
         }

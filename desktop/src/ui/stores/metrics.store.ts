@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { create } from 'zustand'
-import type { NodeItemMetrics } from '@/shared/types/metrics'
+import type { NodeItemMetrics, StorageReading } from '@/shared/types/metrics'
 import type { PerformanceMetric } from '@/ui/types/types'
 
 const MAX_DATA_POINTS = 60
@@ -17,6 +17,8 @@ export interface NodeMetricsHistory {
     gpuVramUsage: GpuMetricsHistory[]
     cpuUtilization: PerformanceMetric[]
     memoryUsage: PerformanceMetric[]
+    /** The latest reading. It is not charted, so no history is kept. */
+    storage?: StorageReading
 }
 
 interface MetricsStore {
@@ -109,7 +111,7 @@ export const useMetricsStore = create<MetricsStore>((set, get) => ({
                 pushMetric(history.cpuUtilization, metrics.current.cpuUtilization, ts)
                 pushMetric(history.memoryUsage, metrics.current.memoryUsage, ts)
 
-                map.set(metrics.id, { ...history })
+                map.set(metrics.id, { ...history, storage: metrics.current.storage })
                 set({ generation: get().generation + 1 })
             })
         )

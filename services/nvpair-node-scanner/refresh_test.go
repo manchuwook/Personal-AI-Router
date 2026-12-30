@@ -513,3 +513,26 @@ func TestApplyModels_RejectsChangedEndpoint(t *testing.T) {
 	test("address changes", "127.0.0.1", 14322)
 	test("port changes", "10.0.0.9", 14323)
 }
+
+// Magnitude works out where a model's weights go after it lists the model, so
+// placement alone can change.
+func TestRefreshModels_TracksModelPlacement(t *testing.T) {
+	d := newRefreshTestDaemon()
+	hostUUID := d.reg.record().HostUUID
+	lists := map[string]any{"models": []string{"big"}, "modelsByEngine": map[string][]string{"magnitude": {"big"}}}
+	stub, port := startModelsStub(t, http.StatusOK, lists)
+	d.dir.upsert(noderec.DirectoryNode{
+		HostUUID: hostUUID, DiscoveryRecordID: "local:" + hostUUID,
+		IdentityVerification: noderec.IdentityLocal, IP: "127.0.0.1",
+		Services: map[noderec.ServiceKey]noderec.ServiceStatus{noderec.ServiceEngineManager: {Port: port}},
+	})
+	target, _ := d.dir.get(hostUUID)
+	require.True(t, d.refreshNodeModels(target))
+
+	want := map[string]map[string]noderec.ModelPlacement{"magnitude": {"big": {VRAMBytes: 24, RAMBytes: 90, SSDBytes: 40}}}
+	stub.set(http.StatusOK, map[string]any{"models": lists["models"], "modelsByEngine": lists["modelsByEngine"], "placementByEngine": want})
+	require.True(t, d.refreshNodeModels(target), "a placement-only change should report a change")
+	got, _ := d.dir.get(hostUUID)
+	assert.Equal(t, want, got.PlacementByEngine)
+	assert.False(t, d.refreshNodeModels(target), "the same placement is no change")
+}

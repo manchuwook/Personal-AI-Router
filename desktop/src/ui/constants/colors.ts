@@ -38,7 +38,8 @@ export const CHART_COLORS = {
     // VRAM: '#F9AB00',
     // Memory Usage - Purple
     // MEMORY: '#9C27B0',
-    MEMORY: '#b62475'
+    MEMORY: '#b62475',
+    STORAGE: '#9aa5b1'
     // Temperature - Google red
     // TEMPERATURE: '#EA4335'
 } as const
