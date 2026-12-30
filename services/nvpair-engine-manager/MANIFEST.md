@@ -345,9 +345,11 @@ and loaded actions require LM Studio 0.4.0 or newer, where the native
 
 Two more `result` fields are valid only on `loaded_models`:
 
-- **`pending_field`** names a top-level boolean that is true while the engine is
-  still reading its models. The lists in such a response are unknown rather than
-  empty. Magnitude's `models list --json` sets `initializing`.
+- **`settled_fields`** are dotted object paths of booleans that are all true once
+  the engine has read its models. Until then its lists may be short. With a
+  `health.grace_s`, `engine:models` keeps the models of its last complete answer
+  for up to that long after the engine is back. Magnitude's `models list --json`
+  reports this under `preparation`.
 - **`placement`** says where each element reports how its weights are split:
   `{"vram":[...],"ram":[...],"ssd":[...]}`, each a list of dotted object paths to
   byte counts that are added together. It is read from every element, whether or

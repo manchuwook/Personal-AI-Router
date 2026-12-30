@@ -87,7 +87,9 @@ type engineModels struct {
 	advertised, loaded, downloaded, requestable         []string
 	advertisedOK, loadedOK, downloadedOK, requestableOK bool
 	placements                                          map[string]noderec.ModelPlacement
-	statusErr                                           error
+	// unsettled means the engine said it has not read all its models yet.
+	unsettled bool
+	statusErr error
 }
 
 // ModelsResult queries each installed, running engine's loopback list_models
@@ -196,7 +198,7 @@ func (e *Executor) modelsResult(ctx context.Context) (ModelsResult, error) {
 				e.queryLoaded(ctx, name, loadedSpec, &r)
 			}
 			if plat, ok := mf.HostPlatform(); ok {
-				complete := (listSpec == nil || r.advertisedOK) && (loadedSpec == nil || r.loadedOK)
+				complete := (listSpec == nil || r.advertisedOK) && (loadedSpec == nil || r.loadedOK) && !r.unsettled
 				r = e.held.fill(name, r, complete, plat.Runtime.Health.grace(), time.Now())
 			}
 			perEngine[i] = r
@@ -291,19 +293,13 @@ func (e *Executor) queryLoaded(ctx context.Context, name string, spec *ActionRes
 		slog.Debug("engine:models action failed", "engine", name, "action", "loaded_models", "err", err)
 		return
 	}
-	if resultPending(raw, spec) {
-		// An engine still reading its models can answer with none.
-		if len(r.advertised) == 0 {
-			r.advertisedOK = false
-		}
-		return
-	}
 	r.loaded, r.loadedOK = extractStringsResult(raw, spec)
 	if !r.loadedOK {
 		slog.Debug("engine:models action returned an invalid inventory", "engine", name, "action", "loaded_models")
 		return
 	}
 	r.placements = extractPlacements(raw, spec)
+	r.unsettled = !resultSettled(raw, spec)
 }
 
 // queryModelList runs one model-list action and extracts its names. ok is
@@ -386,14 +382,25 @@ func extractStringsResult(raw json.RawMessage, spec *ActionResult) ([]string, bo
 	return out, true
 }
 
-// resultPending reports whether the engine says it is still reading its models.
-func resultPending(raw json.RawMessage, spec *ActionResult) bool {
-	if spec.PendingField == "" {
-		return false
+// resultSettled reports whether the engine says it has read all its models. A
+// missing field counts as not yet: Magnitude leaves out its progress until it has
+// some.
+func resultSettled(raw json.RawMessage, spec *ActionResult) bool {
+	if len(spec.SettledFields) == 0 {
+		return true
 	}
 	var obj map[string]json.RawMessage
-	var pending bool
-	return json.Unmarshal(raw, &obj) == nil && json.Unmarshal(obj[spec.PendingField], &pending) == nil && pending
+	if json.Unmarshal(raw, &obj) != nil {
+		return false
+	}
+	for _, path := range spec.SettledFields {
+		value, found := resolveObjectPath(obj, path)
+		var settled bool
+		if !found || json.Unmarshal(value, &settled) != nil || !settled {
+			return false
+		}
+	}
+	return true
 }
 
 // extractPlacements reads each element's weight placement, by the name spec.Field

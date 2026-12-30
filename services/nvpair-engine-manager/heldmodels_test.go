@@ -46,15 +46,41 @@ func TestHeldModels_KeepTheLastListsUntilTheGraceEnds(t *testing.T) {
 	require.Equal(t, last, h.fill("magnitude", engineModels{}, false, grace, missed.Add(3*grace)))
 }
 
-func TestHeldModels_FillOnlyTheListThatIsMissing(t *testing.T) {
+func TestHeldModels_CompleteAPartialAnswer(t *testing.T) {
 	var h heldModels
 	h.fill("magnitude", answeredModels(), true, time.Minute, time.Now())
 
-	got := h.fill("magnitude", engineModels{advertised: []string{"new"}, advertisedOK: true}, false, time.Minute, time.Now())
+	got := h.fill("magnitude", engineModels{
+		advertised: []string{"new", "small"}, advertisedOK: true,
+		placements: map[string]noderec.ModelPlacement{"new": {SSDBytes: 9}},
+	}, false, time.Minute, time.Now())
 
-	require.Equal(t, []string{"new"}, got.advertised)
+	require.Equal(t, []string{"new", "small", "big"}, got.advertised)
 	require.Equal(t, []string{"big"}, got.loaded)
-	require.Equal(t, answeredModels().placements, got.placements)
+	require.Equal(t, map[string]noderec.ModelPlacement{"big": {VRAMBytes: 1, RAMBytes: 2}, "new": {SSDBytes: 9}}, got.placements)
+}
+
+// Magnitude answers with an empty list at first after a restart, and says it is
+// still reading its models. It gets its own grace for that, however long it was
+// away, and is then taken at its word.
+func TestHeldModels_KeepModelsWhileARestartedEngineReadsThemAgain(t *testing.T) {
+	const grace = 30 * time.Second
+	var h heldModels
+	last := answeredModels()
+	start := time.Now()
+	h.fill("magnitude", last, true, grace, start)
+	h.fill("magnitude", engineModels{}, false, grace, start)
+	reading := engineModels{advertised: []string{}, advertisedOK: true, loaded: []string{}, loadedOK: true, unsettled: true}
+
+	back := start.Add(25 * time.Second)
+	for _, after := range []time.Duration{0, grace - time.Second} {
+		got := h.fill("magnitude", reading, false, grace, back.Add(after))
+		require.Equal(t, last.advertised, got.advertised)
+		require.Equal(t, last.placements, got.placements)
+		require.Empty(t, got.loaded, "nothing is loaded after a restart, and the engine says so")
+		require.True(t, got.loadedOK)
+	}
+	require.Equal(t, reading, h.fill("magnitude", reading, false, grace, back.Add(grace)))
 }
 
 func TestHeldModels_HoldNothingWithoutAGraceOrAfterAStop(t *testing.T) {
@@ -142,17 +168,23 @@ func TestMagnitudePlacement_ReadsEveryModelThatFits(t *testing.T) {
 	  {"modelId":"new","servingState":{"_tag":"Assessing"}},
 	  {"modelId":"nofit","servingState":{"_tag":"Assessed","assessment":{"_tag":"DoesNotFit"}}}]}`)
 
-	require.False(t, resultPending(raw, spec))
 	require.Equal(t, map[string]noderec.ModelPlacement{
 		"huge":  {VRAMBytes: 26386354608, RAMBytes: 90000000000, SSDBytes: 40000000005},
 		"small": {VRAMBytes: 7139020800},
 	}, extractPlacements(raw, spec))
 }
 
-func TestMagnitudeModels_AreUnknownWhileItIsStillReadingThem(t *testing.T) {
+// The replies are Magnitude 0.3.58's just after it starts, and once it is done.
+func TestMagnitudeModels_AreSettledOnceItHasAssessedThem(t *testing.T) {
 	spec := bundledManifestSet(t)["magnitude"].Actions["loaded_models"].Result
-
-	require.True(t, resultPending(json.RawMessage(`{"initializing":true,"models":[]}`), spec))
+	test := func(name, reply string, want bool) {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, want, resultSettled(json.RawMessage(reply), spec))
+		})
+	}
+	test("initializing", `{"initializing":true,"models":[]}`, false)
+	test("assessing", `{"initializing":false,"preparation":{"discovery":{"complete":true},"assessment":{"complete":false}},"models":[]}`, false)
+	test("done", `{"initializing":false,"preparation":{"discovery":{"complete":true},"assessment":{"complete":true}},"models":[]}`, true)
 }
 
 func TestSweepModels_EmitsWhenAPlacementChanges(t *testing.T) {
@@ -175,15 +207,16 @@ func TestManifest_RejectsMisplacedGraceAndPlacement(t *testing.T) {
 	require.Error(t, validateProbe("linux/amd64", "health", &Probe{HTTP: "http://127.0.0.1/", GraceS: -1}))
 	require.NoError(t, validateProbe("linux/amd64", "health", &Probe{HTTP: "http://127.0.0.1/", GraceS: 5}))
 
-	action := func(name string, placement *ResultPlacement, pending string) error {
+	action := func(name string, placement *ResultPlacement, settled ...string) error {
 		a := Action{HTTP: &ActionHTTP{Method: "GET", Path: "/"},
-			Result: &ActionResult{Array: "models", Field: "id", Placement: placement, PendingField: pending}}
+			Result: &ActionResult{Array: "models", Field: "id", Placement: placement, SettledFields: settled}}
 		return a.validate(name)
 	}
 	whole := &ResultPlacement{VRAM: []string{"a.v"}, RAM: []string{"a.r"}, SSD: []string{"a.s"}}
-	require.NoError(t, action("loaded_models", whole, "initializing"))
-	require.ErrorContains(t, action("list_models", whole, ""), "only valid on loaded_models")
-	require.ErrorContains(t, action("list_models", nil, "initializing"), "only valid on loaded_models")
-	require.ErrorContains(t, action("loaded_models", &ResultPlacement{VRAM: []string{"a.v"}}, ""), "needs vram, ram and ssd")
-	require.ErrorContains(t, action("loaded_models", &ResultPlacement{VRAM: []string{"a..v"}, RAM: []string{"r"}, SSD: []string{"s"}}, ""), "not a valid object path")
+	require.NoError(t, action("loaded_models", whole, "preparation.done"))
+	require.ErrorContains(t, action("list_models", whole), "only valid on loaded_models")
+	require.ErrorContains(t, action("list_models", nil, "preparation.done"), "only valid on loaded_models")
+	require.ErrorContains(t, action("loaded_models", &ResultPlacement{VRAM: []string{"a.v"}}), "needs vram, ram and ssd")
+	require.ErrorContains(t, action("loaded_models", &ResultPlacement{VRAM: []string{"a..v"}, RAM: []string{"r"}, SSD: []string{"s"}}), "not a valid object path")
+	require.ErrorContains(t, action("loaded_models", nil, "a..b"), "not a valid object path")
 }

@@ -199,7 +199,10 @@
             "Ready"
           ]
         },
-        "pending_field": "initializing",
+        "settled_fields": [
+          "preparation.discovery.complete",
+          "preparation.assessment.complete"
+        ],
         "placement": {
           "vram": [
             "servingState.assessment.placement.deviceBytes"

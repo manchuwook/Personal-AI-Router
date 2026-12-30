@@ -404,10 +404,10 @@ type ActionResult struct {
 	// model it loaded as "root" (its --model): peers and the proxy are told the
 	// id, and the loaded marker on the model list uses the root.
 	InventoryField string `json:"inventory_field,omitempty"`
-	// PendingField, valid only on loaded_models, names a top-level boolean that is
-	// true while the engine is still reading its models. The lists of such a
-	// response are unknown rather than empty.
-	PendingField string `json:"pending_field,omitempty"`
+	// SettledFields, valid only on loaded_models, are dot-separated object paths of
+	// booleans that are all true once the engine has read its models. Until then
+	// its lists may be short, as they are for a while after Magnitude starts.
+	SettledFields []string `json:"settled_fields,omitempty"`
 	// Placement, valid only on loaded_models, says where each element reports how
 	// its weights are split across GPU memory, RAM and SSD. It is read from every
 	// element, whether or not Match counts it as loaded.
@@ -1249,12 +1249,14 @@ func (a *Action) validate(name string) error {
 			return fmt.Errorf("action %q: result.inventory_field %q is not a valid field name", name, a.Result.InventoryField)
 		}
 	}
-	if a.Result != nil && a.Result.PendingField != "" {
+	if a.Result != nil && len(a.Result.SettledFields) > 0 {
 		if name != "loaded_models" {
-			return fmt.Errorf("action %q: result.pending_field is only valid on loaded_models", name)
+			return fmt.Errorf("action %q: result.settled_fields is only valid on loaded_models", name)
 		}
-		if !resultFieldNameRe.MatchString(a.Result.PendingField) {
-			return fmt.Errorf("action %q: result.pending_field %q is not a valid field name", name, a.Result.PendingField)
+		for _, path := range a.Result.SettledFields {
+			if !resultMatchFieldPathRe.MatchString(path) {
+				return fmt.Errorf("action %q: result.settled_fields path %q is not a valid object path", name, path)
+			}
 		}
 	}
 	if a.Result != nil && a.Result.Placement != nil {
