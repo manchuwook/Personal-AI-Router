@@ -11,6 +11,13 @@ interface PlacementSegment {
     color: string
 }
 
+/** Whether a model's split is what it uses now, and what that means. */
+export function placementStatus({ live }: ModelPlacement): { label: string; title: string } {
+    return live
+        ? { label: 'Now', title: "Where this model's weights are now" }
+        : { label: 'Planned', title: "Where this model's weights are planned to go when it runs" }
+}
+
 /** The places that hold part of a model, fastest first, in the node chart's colors. */
 export function placementSegments(placement: ModelPlacement): PlacementSegment[] {
     const segments: PlacementSegment[] = [

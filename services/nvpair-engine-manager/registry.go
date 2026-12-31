@@ -421,6 +421,22 @@ type ResultPlacement struct {
 	VRAM []string `json:"vram"`
 	RAM  []string `json:"ram"`
 	SSD  []string `json:"ssd"`
+	// Loaded, when set, says where a loaded element reports the memory its
+	// weights take now, which replaces the plan the lists above give.
+	Loaded *LoadedPlacement `json:"loaded,omitempty"`
+}
+
+// LoadedPlacement locates the memory a loaded model holds. An element that lacks
+// Memory is not loaded and keeps its plan.
+type LoadedPlacement struct {
+	// Memory is the object path of an array with one element per memory the model
+	// is in: the GPU's, then system RAM where that is separate.
+	Memory string `json:"memory"`
+	// Bytes is the field of each of those elements that counts weights.
+	Bytes string `json:"bytes"`
+	// GPUs is the object path of the array of GPUs the model runs on. With more
+	// than one, Magnitude does not report RAM, so the plan stands.
+	GPUs string `json:"gpus"`
 }
 
 // ResultMatch is the optional row filter on an ActionResult. Exactly one of
@@ -1271,6 +1287,13 @@ func (a *Action) validate(name string) error {
 			for _, path := range paths {
 				if !resultMatchFieldPathRe.MatchString(path) {
 					return fmt.Errorf("action %q: result.placement path %q is not a valid object path", name, path)
+				}
+			}
+		}
+		if l := p.Loaded; l != nil {
+			for _, path := range []string{l.Memory, l.Bytes, l.GPUs} {
+				if !resultMatchFieldPathRe.MatchString(path) {
+					return fmt.Errorf("action %q: result.placement.loaded path %q is not a valid object path", name, path)
 				}
 			}
 		}

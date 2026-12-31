@@ -667,7 +667,8 @@ name-set, not structured details.
 
 Magnitude also reports where each model's weights go. `placementByEngine` arrives
 by the same two routes, and becomes `ModelItem.placement`, which `ModelRow` draws
-as a VRAM, RAM and SSD bar for loaded and unloaded models alike.
+as a VRAM, RAM and SSD bar. The bar is labeled **Now** when the entry has
+`live: true`, which a loaded model's has, and **Planned** otherwise.
 
 vLLM advertises only the model it is serving, so its `modelsByEngine` entry is
 that one name, for routing. Its whole downloaded list arrives as

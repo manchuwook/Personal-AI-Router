@@ -213,7 +213,12 @@
           "ssd": [
             "servingState.assessment.placement.diskBytes",
             "servingState.assessment.placement.lookupDiskBytes"
-          ]
+          ],
+          "loaded": {
+            "memory": "acquisitionState.residencyState.allocation.memoryDomains",
+            "bytes": "modelBytes",
+            "gpus": "acquisitionState.residencyState.devices"
+          }
         }
       }
     },

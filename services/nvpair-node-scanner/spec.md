@@ -433,7 +433,7 @@ Scanner reads a peer's models using the verified engine-manager (`em`) service
 details and `GET /v1/models` over pinned mTLS. For the local host, Scanner uses
 its own registry and unencrypted HTTP over loopback. It adds the combined model
 list, `modelsByEngine`, `loadedByEngine`, `downloadedByEngine`, and
-`placementByEngine` (where an engine holds each model's weights) to the directory,
+`placementByEngine` (where each model's weights are or would go) to the directory,
 retaining the last
 successfully read data during temporary failures at the same authenticated
 source. A change to the peer's proof, address list, or engine-manager port clears

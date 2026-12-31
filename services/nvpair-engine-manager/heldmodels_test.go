@@ -83,6 +83,18 @@ func TestHeldModels_KeepModelsWhileARestartedEngineReadsThemAgain(t *testing.T) 
 	require.Equal(t, reading, h.fill("magnitude", reading, false, grace, back.Add(grace)))
 }
 
+func TestHeldModels_DropWhereAModelWasOnceItIsNoLongerLoaded(t *testing.T) {
+	var h heldModels
+	last := answeredModels()
+	last.placements = map[string]noderec.ModelPlacement{"big": {RAMBytes: 2, Live: true}, "small": {VRAMBytes: 1}}
+	h.fill("magnitude", last, true, time.Minute, time.Now())
+
+	away := h.fill("magnitude", engineModels{}, false, time.Minute, time.Now())
+	require.Equal(t, last.placements, away.placements)
+	back := h.fill("magnitude", engineModels{loadedOK: true, unsettled: true}, false, time.Minute, time.Now())
+	require.Equal(t, map[string]noderec.ModelPlacement{"small": {VRAMBytes: 1}}, back.placements)
+}
+
 func TestHeldModels_HoldNothingWithoutAGraceOrAfterAStop(t *testing.T) {
 	var h heldModels
 	h.fill("ollama", answeredModels(), true, 0, time.Now())
@@ -174,6 +186,39 @@ func TestMagnitudePlacement_ReadsEveryModelThatFits(t *testing.T) {
 	}, extractPlacements(raw, spec))
 }
 
+// The amounts are Magnitude 0.3.60's on a 24 GB GPU: a model larger than the
+// machine's memory, whose RAM holds far less than planned, and one that fits.
+func TestMagnitudePlacement_IsWhereALoadedModelIsNow(t *testing.T) {
+	spec := bundledManifestSet(t)["magnitude"].Actions["loaded_models"].Result
+	const (
+		hugePlan  = `{"deviceBytes":19440999752,"hostBytes":112023060480,"diskBytes":15427584000,"lookupDiskBytes":110784771360}`
+		fitsPlan  = `{"deviceBytes":21118938560,"hostBytes":1490362368,"diskBytes":0,"lookupDiskBytes":0}`
+		oneGPU    = `[{"backend":"cuda"}]`
+		hugeInUse = `[{"modelBytes":21359905792,"contextBytes":308753240},{"modelBytes":35367182336,"contextBytes":0}]`
+	)
+	hugePlanned := noderec.ModelPlacement{VRAMBytes: 19440999752, RAMBytes: 112023060480, SSDBytes: 126212355360}
+	test := func(name, plan, residency string, want noderec.ModelPlacement) {
+		t.Run(name, func(t *testing.T) {
+			raw := json.RawMessage(`{"models":[{"modelId":"m","acquisitionState":{"residencyState":` + residency +
+				`},"servingState":{"assessment":{"placement":` + plan + `}}}]}`)
+			require.Equal(t, map[string]noderec.ModelPlacement{"m": want}, extractPlacements(raw, spec))
+		})
+	}
+	ready := func(memory, gpus string) string {
+		return `{"_tag":"Ready","allocation":{"memoryDomains":` + memory + `},"devices":` + gpus + `}`
+	}
+	test("larger than memory", hugePlan, ready(hugeInUse, oneGPU),
+		noderec.ModelPlacement{VRAMBytes: 21359905792, RAMBytes: 35367182336, SSDBytes: 200949327464, Live: true})
+	test("all in memory", fitsPlan, ready(`[{"modelBytes":21640255240},{"modelBytes":2875932672}]`, oneGPU),
+		noderec.ModelPlacement{VRAMBytes: 21640255240, RAMBytes: 2875932672, Live: true})
+	test("unified memory", fitsPlan, ready(`[{"modelBytes":22609300928}]`, oneGPU),
+		noderec.ModelPlacement{VRAMBytes: 22609300928, Live: true})
+	test("not loaded", hugePlan, `{"_tag":"Unloaded"}`, hugePlanned)
+	test("still loading", hugePlan, `{"_tag":"Loading","stage":"compiling"}`, hugePlanned)
+	test("two GPUs, which leave RAM out", hugePlan, ready(hugeInUse, `[{"backend":"cuda"},{"backend":"cuda"}]`), hugePlanned)
+	test("unreadable amounts", hugePlan, ready(`[{"modelBytes":1},{}]`, oneGPU), hugePlanned)
+}
+
 // The replies are Magnitude 0.3.58's just after it starts, and once it is done.
 func TestMagnitudeModels_AreSettledOnceItHasAssessedThem(t *testing.T) {
 	spec := bundledManifestSet(t)["magnitude"].Actions["loaded_models"].Result
@@ -219,4 +264,9 @@ func TestManifest_RejectsMisplacedGraceAndPlacement(t *testing.T) {
 	require.ErrorContains(t, action("loaded_models", &ResultPlacement{VRAM: []string{"a.v"}}), "needs vram, ram and ssd")
 	require.ErrorContains(t, action("loaded_models", &ResultPlacement{VRAM: []string{"a..v"}, RAM: []string{"r"}, SSD: []string{"s"}}), "not a valid object path")
 	require.ErrorContains(t, action("loaded_models", nil, "a..b"), "not a valid object path")
+
+	whole.Loaded = &LoadedPlacement{Memory: "a.memory", Bytes: "bytes", GPUs: "a.gpus"}
+	require.NoError(t, action("loaded_models", whole))
+	whole.Loaded = &LoadedPlacement{Memory: "a.memory", Bytes: "bytes"}
+	require.ErrorContains(t, action("loaded_models", whole), "result.placement.loaded path")
 }

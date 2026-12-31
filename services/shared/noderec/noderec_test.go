@@ -263,6 +263,7 @@ func TestDirectoryNode_EqualsDistinguishesRecordChanges(t *testing.T) {
 	test("loaded models change", DirectoryNode{LoadedByEngine: map[string][]string{"ollama": {"model-a"}}}, DirectoryNode{LoadedByEngine: map[string][]string{"ollama": {"model-b"}}})
 	test("downloaded models change", DirectoryNode{DownloadedByEngine: map[string][]string{"vllm": {"model-a"}}}, DirectoryNode{DownloadedByEngine: map[string][]string{"vllm": {"model-b"}}})
 	test("model placement changes", DirectoryNode{PlacementByEngine: map[string]map[string]ModelPlacement{"magnitude": {"big": {VRAMBytes: 1}}}}, DirectoryNode{PlacementByEngine: map[string]map[string]ModelPlacement{"magnitude": {"big": {RAMBytes: 1}}}})
+	test("planned placement becomes live", DirectoryNode{PlacementByEngine: map[string]map[string]ModelPlacement{"magnitude": {"big": {VRAMBytes: 1}}}}, DirectoryNode{PlacementByEngine: map[string]map[string]ModelPlacement{"magnitude": {"big": {VRAMBytes: 1, Live: true}}}})
 	test("storage capacity changes", DirectoryNode{Storage: &StorageInfo{TotalBytes: 1}}, DirectoryNode{Storage: &StorageInfo{TotalBytes: 2}})
 	test("timestamp changes", DirectoryNode{LastSeen: 1}, DirectoryNode{LastSeen: 2})
 	test("GPU name changes", DirectoryNode{GPUs: []GPUInfo{{Name: "GPU A"}}}, DirectoryNode{GPUs: []GPUInfo{{Name: "GPU B"}}})

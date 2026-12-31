@@ -91,6 +91,10 @@ func (h *heldModels) fill(engine string, r engineModels, complete bool, grace ti
 		placements = make(map[string]noderec.ModelPlacement)
 	}
 	maps.Copy(placements, r.placements)
+	// Where a model's weights were says nothing once it is no longer loaded.
+	maps.DeleteFunc(placements, func(model string, p noderec.ModelPlacement) bool {
+		return p.Live && !slices.Contains(r.loaded, model)
+	})
 	r.placements = placements
 	return r
 }

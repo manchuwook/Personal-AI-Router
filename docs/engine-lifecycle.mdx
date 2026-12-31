@@ -159,9 +159,13 @@ When you install an engine, consider the following:
 
   Magnitude can run a model that is too large for your GPU by keeping part of it
   in RAM, and for some models by reading part of it from your SSD as it runs.
-  Each Magnitude model in PAIR shows how its weights would be split between
-  **VRAM**, **RAM**, and **SSD** on that machine, before you load it. The sizes
-  leave out the memory the conversation itself needs.
+  Each Magnitude model in PAIR shows how its weights are split between **VRAM**,
+  **RAM**, and **SSD** on that machine. **Planned** is what Magnitude expects
+  before you load the model. **Now** is what a loaded model uses, which changes as
+  Magnitude moves parts of it into RAM. It can hold much less in RAM than planned,
+  and then reads more from your SSD. On a machine with several GPUs, a loaded
+  model still shows **Planned**. The sizes leave out the memory the conversation
+  itself needs.
 
   The Magnitude desktop app and `magnitude serve` share one server. If the app is
   already open, PAIR sends requests to it, but cannot stop it. Close the app

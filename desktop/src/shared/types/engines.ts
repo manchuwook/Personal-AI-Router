@@ -121,13 +121,15 @@ export interface EngineModels {
 }
 
 /**
- * Where an engine holds a model's weights while it runs, in bytes. The three sum
- * to the weights; context and other working memory are not included.
+ * Where an engine holds a model's weights while it runs, in bytes. Context and
+ * other working memory are not included.
  */
 export interface ModelPlacement {
     vramBytes: number
     ramBytes: number
     ssdBytes: number
+    /** The model is loaded and its weights are here now. Otherwise this is a plan. */
+    live: boolean
 }
 
 export interface ModelItem {
@@ -141,7 +143,7 @@ export interface ModelItem {
     digest: string
     /** VRAM consumed by the model when loaded (bytes). */
     sizeVram: number | null
-    /** Reported for loaded and unloaded models by an engine that plans it (Magnitude). */
+    /** Where the weights are now, or are planned to go. Only Magnitude reports it. */
     placement?: ModelPlacement
     /** Timestamp when the engine will auto-unload this model. */
     expiresAt: string | null

@@ -364,7 +364,8 @@ function parsePlacementByEngine(
             placements[model] = {
                 vramBytes: numberValue(placement.vramBytes),
                 ramBytes: numberValue(placement.ramBytes),
-                ssdBytes: numberValue(placement.ssdBytes)
+                ssdBytes: numberValue(placement.ssdBytes),
+                live: placement.live === true
             }
         }
         out[engine] = placements
@@ -1074,7 +1075,8 @@ function samePlacementByEngine(
             return (
                 a.vramBytes === b.vramBytes &&
                 a.ramBytes === b.ramBytes &&
-                a.ssdBytes === b.ssdBytes
+                a.ssdBytes === b.ssdBytes &&
+                a.live === b.live
             )
         })
     })

@@ -68,7 +68,8 @@ type ModelsResult struct {
 	// PlacementByEngine says where each engine holds its models' weights, by the
 	// model name ByEngine uses, for loaded and unloaded models alike. Only an
 	// engine whose loaded_models action declares result.placement has an entry,
-	// and a model the engine has not worked out a placement for is left out.
+	// and a model the engine has not worked out a placement for is left out. A
+	// loaded model's is where its weights are now (Live), any other's a plan.
 	PlacementByEngine map[string]map[string]noderec.ModelPlacement `json:"placementByEngine,omitempty"`
 }
 
@@ -425,10 +426,47 @@ func extractPlacements(raw json.RawMessage, spec *ActionResult) map[string]noder
 		ram, ramOK := sumPaths(row, spec.Placement.RAM)
 		ssd, ssdOK := sumPaths(row, spec.Placement.SSD)
 		if vramOK && ramOK && ssdOK && vram+ram+ssd > 0 {
-			out[name] = noderec.ModelPlacement{VRAMBytes: vram, RAMBytes: ram, SSDBytes: ssd}
+			planned := noderec.ModelPlacement{VRAMBytes: vram, RAMBytes: ram, SSDBytes: ssd}
+			out[name] = livePlacement(row, spec.Placement.Loaded, planned)
 		}
 	}
 	return out
+}
+
+// livePlacement is where a loaded element's weights are now, or its plan when the
+// element is not loaded or does not say. What is in neither memory is read from
+// the SSD. That is worked out from the planned total, since Magnitude's own count
+// of what is on disk and the amounts in memory add up to more than the model.
+func livePlacement(row map[string]json.RawMessage, spec *LoadedPlacement, planned noderec.ModelPlacement) noderec.ModelPlacement {
+	if spec == nil {
+		return planned
+	}
+	var gpus []json.RawMessage
+	var memory []map[string]json.RawMessage
+	if value, ok := resolveObjectPath(row, spec.GPUs); !ok || json.Unmarshal(value, &gpus) != nil || len(gpus) != 1 {
+		return planned
+	}
+	if value, ok := resolveObjectPath(row, spec.Memory); !ok || json.Unmarshal(value, &memory) != nil {
+		return planned
+	}
+	if len(memory) == 0 || len(memory) > 2 {
+		return planned
+	}
+	live := noderec.ModelPlacement{Live: true}
+	for i, held := range []*uint64{&live.VRAMBytes, &live.RAMBytes}[:len(memory)] {
+		bytes, ok := sumPaths(memory[i], []string{spec.Bytes})
+		if !ok {
+			return planned
+		}
+		*held = bytes
+	}
+	total := planned.VRAMBytes + planned.RAMBytes + planned.SSDBytes
+	// Memory is allocated in blocks, so a model that is all in memory can take
+	// slightly more than its weights.
+	if held := live.VRAMBytes + live.RAMBytes; held < total {
+		live.SSDBytes = total - held
+	}
+	return live
 }
 
 // sumPaths adds the byte counts at each path. ok is false when one is missing or

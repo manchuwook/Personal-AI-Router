@@ -330,7 +330,8 @@ func detailEngineColumns(w int, remote bool) []table.Column {
 const placementMinWidth = 100
 
 // detailModelColumns lays out the models table. The placement columns say where
-// each model's weights go, and appear only when an engine reports it.
+// each model's weights are now or are planned to go, and appear only when an
+// engine reports it.
 func detailModelColumns(w int, placement bool) []table.Column {
 	cols := []column{
 		flexCol("MODEL", 12, 2),
@@ -338,7 +339,7 @@ func detailModelColumns(w int, placement bool) []table.Column {
 		fixedCol("LOADED", 6),
 	}
 	if placement {
-		cols = append(cols, fixedCol("VRAM", 9), fixedCol("RAM", 9), fixedCol("SSD", 9))
+		cols = append(cols, fixedCol("WEIGHTS", 7), fixedCol("VRAM", 9), fixedCol("RAM", 9), fixedCol("SSD", 9))
 	}
 	return layoutColumns(w, cols)
 }
@@ -2122,13 +2123,19 @@ func placementOf(res modelsResult, engine, model string) *noderec.ModelPlacement
 	return nil
 }
 
-// placementCells are the VRAM, RAM and SSD cells of one model: blank when the
-// engine does not say, and a dash for a place that holds none of it.
+// placementCells say whether one model's split is its current one or a plan, then
+// give its VRAM, RAM and SSD: blank when the engine does not say, and a dash for a
+// place that holds none of it.
 func placementCells(p *noderec.ModelPlacement) []string {
 	if p == nil {
-		return []string{"", "", ""}
+		return []string{"", "", "", ""}
 	}
-	cells := make([]string, 0, 3)
+	cells := make([]string, 0, 4)
+	if p.Live {
+		cells = append(cells, "now")
+	} else {
+		cells = append(cells, "planned")
+	}
 	for _, bytes := range []uint64{p.VRAMBytes, p.RAMBytes, p.SSDBytes} {
 		if bytes == 0 {
 			cells = append(cells, "-")

@@ -2424,16 +2424,16 @@ func TestModelRows_ShowWhereEachModelsWeightsGo(t *testing.T) {
 		ModelsByEngine: map[string][]string{"magnitude": {"big", "small"}, "ollama": {"other"}},
 		LoadedByEngine: map[string][]string{"magnitude": {"big"}},
 		PlacementByEngine: map[string]map[string]noderec.ModelPlacement{
-			"magnitude": {"big": {VRAMBytes: 24 << 30, RAMBytes: 90 << 30, SSDBytes: 40 << 30}, "small": {VRAMBytes: 7 << 30}},
+			"magnitude": {"big": {VRAMBytes: 24 << 30, RAMBytes: 90 << 30, SSDBytes: 40 << 30, Live: true}, "small": {VRAMBytes: 7 << 30}},
 		},
 	}
 	d.SetSize(120, 30)
 	d.modelTable.SetCursor(1)
 
 	require.Equal(t, []table.Row{
-		{"big", d.engineLabel("magnitude"), "yes", "24.0 GiB", "90.0 GiB", "40.0 GiB"},
-		{"small", d.engineLabel("magnitude"), "no", "7.0 GiB", "-", "-"},
-		{"other", d.engineLabel("ollama"), "?", "", "", ""},
+		{"big", d.engineLabel("magnitude"), "yes", "now", "24.0 GiB", "90.0 GiB", "40.0 GiB"},
+		{"small", d.engineLabel("magnitude"), "no", "planned", "7.0 GiB", "-", "-"},
+		{"other", d.engineLabel("ollama"), "?", "", "", "", ""},
 	}, d.modelTable.Rows())
 
 	d.SetSize(placementMinWidth-1, 30)
@@ -2441,7 +2441,7 @@ func TestModelRows_ShowWhereEachModelsWeightsGo(t *testing.T) {
 	require.Equal(t, "small", d.selectedModel().model)
 
 	d.SetSize(120, 30)
-	require.Len(t, d.modelTable.Columns(), 6)
+	require.Len(t, d.modelTable.Columns(), 7)
 	require.Equal(t, "small", d.selectedModel().model)
 
 	d.models.PlacementByEngine = nil

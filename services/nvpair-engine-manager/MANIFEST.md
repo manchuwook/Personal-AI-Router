@@ -354,7 +354,13 @@ Two more `result` fields are valid only on `loaded_models`:
   `{"vram":[...],"ram":[...],"ssd":[...]}`, each a list of dotted object paths to
   byte counts that are added together. It is read from every element, whether or
   not `match` counts it as loaded, and reported as `placementByEngine`. An element
-  that lacks any of the paths is left out.
+  that lacks any of the paths is left out. These are the engine's plan. An optional
+  `loaded` says where a loaded element reports what it holds now:
+  `{"memory":"<path>","bytes":"<field>","gpus":"<path>"}`. `memory` is an array with
+  the GPU's memory first and then system RAM, `bytes` the weights in each, and
+  `gpus` the array of GPUs in use. Those amounts then replace the plan, with
+  `live: true`, and the rest of the planned total counts as SSD. A model on more
+  than one GPU keeps its plan.
 
 An optional **`model_resolution`** expands or resolves the `{model}`
 placeholder before the action runs:

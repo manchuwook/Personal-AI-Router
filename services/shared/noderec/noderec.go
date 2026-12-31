@@ -460,12 +460,15 @@ type StorageInfo struct {
 }
 
 // ModelPlacement is where an engine holds one model's weights while it runs.
-// The three sum to the weights, so context and other working memory are not
-// included. VRAMBytes is unified memory on a machine without a discrete GPU.
+// Context and other working memory are not included. VRAMBytes is unified memory
+// on a machine without a discrete GPU.
 type ModelPlacement struct {
 	VRAMBytes uint64 `json:"vramBytes"`
 	RAMBytes  uint64 `json:"ramBytes"`
 	SSDBytes  uint64 `json:"ssdBytes"`
+	// Live means the model is loaded and this is where its weights are now, which
+	// changes as the engine moves them. Otherwise it is the engine's plan.
+	Live bool `json:"live,omitempty"`
 }
 
 // SamePlacements reports whether two per-engine placement maps are equal. A nil

@@ -22,7 +22,7 @@ export interface ModelItem {
     digest: string
     /** VRAM consumed by the model when loaded (bytes), from Ollama /api/ps */
     sizeVram: number | null
-    /** Where the weights go, loaded or not. Absent when the engine does not say. */
+    /** Where the weights are now, or are planned to go. Absent when the engine does not say. */
     placement?: ModelPlacement
     /** Timestamp when Ollama will auto-unload this model, from Ollama /api/ps */
     expiresAt: string | null

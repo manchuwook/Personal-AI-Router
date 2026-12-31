@@ -15,10 +15,10 @@ import type { JsonValue } from '@/electron/service-bridge/json-rpc-subprocess'
 import { CHART_COLORS } from '@/ui/constants/colors'
 import { buildRadialChartMetrics } from '@/ui/utils/build-radial-chart-metrics'
 import { formatStorage } from '@/ui/utils/formatters'
-import { placementSegments } from '@/ui/utils/model-placement'
+import { placementSegments, placementStatus } from '@/ui/utils/model-placement'
 
 const GiB = 1024 ** 3
-const placement = { vramBytes: 24 * GiB, ramBytes: 90 * GiB, ssdBytes: 40 * GiB }
+const placement = { vramBytes: 24 * GiB, ramBytes: 90 * GiB, ssdBytes: 40 * GiB, live: false }
 
 function publish(hostUuid: string, extra: Record<string, JsonValue>): void {
     getModularBridgeState().handleNotification({
@@ -67,6 +67,25 @@ describe('model placement', () => {
         )
     })
 
+    it('is a plan until the engine says the weights are there now', () => {
+        const amounts = { vramBytes: 24 * GiB, ramBytes: 90 * GiB, ssdBytes: 40 * GiB }
+        publish('running', { placementByEngine: { magnitude: { huge: amounts } } })
+        expect(magnitudeModels('running')?.[0].placement).toEqual(placement)
+
+        // The same amounts, so only the flag tells the two apart.
+        vi.mocked(emitBridgePush).mockClear()
+        publish('running', {
+            placementByEngine: { magnitude: { huge: { ...amounts, live: true } } }
+        })
+        expect(magnitudeModels('running')?.[0].placement).toEqual({ ...placement, live: true })
+        expect(emitBridgePush).toHaveBeenCalledWith(
+            'engines:state-changed',
+            expect.objectContaining({ nodeId: 'running', engineType: 'magnitude' })
+        )
+        expect(placementStatus(placement).label).toBe('Planned')
+        expect(placementStatus({ ...placement, live: true }).label).toBe('Now')
+    })
+
     it('draws only the places that hold part of the model', () => {
         expect(placementSegments(placement).map(({ label }) => label)).toEqual([
             'VRAM',
@@ -74,7 +93,9 @@ describe('model placement', () => {
             'SSD'
         ])
         expect(
-            placementSegments({ vramBytes: 1, ramBytes: 0, ssdBytes: 0 }).map(({ label }) => label)
+            placementSegments({ vramBytes: 1, ramBytes: 0, ssdBytes: 0, live: true }).map(
+                ({ label }) => label
+            )
         ).toEqual(['VRAM'])
     })
 })

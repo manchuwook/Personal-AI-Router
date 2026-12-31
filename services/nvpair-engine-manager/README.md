@@ -83,9 +83,13 @@ on it is not.
   is refused, and `engine:uninstall-managed` leaves Magnitude in place without
   reporting a failure.
 - **Placement.** `models list --json` also says how much of each model's weights
-  goes to GPU memory, RAM and SSD, loaded or not. The manifest's
-  `result.placement` turns that into `placementByEngine`. A model Magnitude is
-  still assessing, or one that does not fit, has no entry.
+  goes to GPU memory, RAM and SSD. The manifest's `result.placement` turns that
+  into `placementByEngine`. For a model that is not loaded this is Magnitude's
+  plan. A loaded model has `live: true` and what is in memory now, which can be far
+  from the plan: Magnitude fills RAM as the model runs and stops when the system is
+  short of it. The SSD part is the planned total less what is in memory. On more
+  than one GPU Magnitude does not report RAM, so a loaded model keeps its plan. A
+  model Magnitude is still assessing, or one that does not fit, has no entry.
 - **Updates.** PAIR does not check for Magnitude releases or install them.
   Magnitude updates itself: while `magnitude serve` runs from a CLI-only install
   it downloads a new release, waits until no request is running, and restarts in
@@ -425,7 +429,7 @@ Notifications (service → caller): `engine:ready{version}`,
 model lists changes: what it serves (`modelsByEngine`), what is loaded in
 memory (`loadedByEngine`: explicit load/unload, JIT auto-load, or TTL/idle
 eviction), what it has downloaded (`downloadedByEngine`), so a pull or delete
-is pushed too, or where a model's weights go (`placementByEngine`); `models` is the full `engine:models` shape so a consumer swaps
+is pushed too, or where a model's weights are or would go (`placementByEngine`); `models` is the full `engine:models` shape so a consumer swaps
 its whole snapshot,
 `engine:install-progress{engine, stage, percent?, error?}` (`error` on the
 terminal `failed` frame),
