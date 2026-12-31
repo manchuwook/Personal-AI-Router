@@ -87,7 +87,9 @@ on it is not.
   into `placementByEngine`. For a model that is not loaded this is Magnitude's
   plan. A loaded model has `live: true` and what is in memory now, which can be far
   from the plan: Magnitude fills RAM as the model runs and stops when the system is
-  short of it. The SSD part is the planned total less what is in memory. On more
+  short of it. The SSD part is the planned total less what is in memory. A model
+  that streams nothing from disk has none: the rest of its weights are tables read
+  through the operating system's file cache, which count as RAM. On more
   than one GPU Magnitude does not report RAM, so a loaded model keeps its plan. A
   model Magnitude is still assessing, or one that does not fit, has no entry.
 - **Updates.** PAIR does not check for Magnitude releases or install them.

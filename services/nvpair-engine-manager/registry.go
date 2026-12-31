@@ -437,6 +437,9 @@ type LoadedPlacement struct {
 	// GPUs is the object path of the array of GPUs the model runs on. With more
 	// than one, Magnitude does not report RAM, so the plan stands.
 	GPUs string `json:"gpus"`
+	// Streamed is the object path of the count of weights the model reads from
+	// disk as it runs. It is absent for a model that does not do that.
+	Streamed string `json:"streamed"`
 }
 
 // ResultMatch is the optional row filter on an ActionResult. Exactly one of
@@ -1291,7 +1294,7 @@ func (a *Action) validate(name string) error {
 			}
 		}
 		if l := p.Loaded; l != nil {
-			for _, path := range []string{l.Memory, l.Bytes, l.GPUs} {
+			for _, path := range []string{l.Memory, l.Bytes, l.GPUs, l.Streamed} {
 				if !resultMatchFieldPathRe.MatchString(path) {
 					return fmt.Errorf("action %q: result.placement.loaded path %q is not a valid object path", name, path)
 				}

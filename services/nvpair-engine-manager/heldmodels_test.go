@@ -211,6 +211,13 @@ func TestMagnitudePlacement_IsWhereALoadedModelIsNow(t *testing.T) {
 		noderec.ModelPlacement{VRAMBytes: 21359905792, RAMBytes: 35367182336, SSDBytes: 200949327464, Live: true})
 	test("all in memory", fitsPlan, ready(`[{"modelBytes":21640255240},{"modelBytes":2875932672}]`, oneGPU),
 		noderec.ModelPlacement{VRAMBytes: 21640255240, RAMBytes: 2875932672, Live: true})
+	// Gemma 4 E4B on Windows, whose tables stay in the file cache.
+	test("tables in the file cache", `{"deviceBytes":5520743336,"hostBytes":2807562240,"diskBytes":0,"lookupDiskBytes":0}`,
+		ready(`[{"modelBytes":4961093920},{"modelBytes":233963520}]`, oneGPU),
+		noderec.ModelPlacement{VRAMBytes: 4961093920, RAMBytes: 3367211656, Live: true})
+	test("planned to fit but streaming", `{"deviceBytes":100,"hostBytes":900,"diskBytes":0,"lookupDiskBytes":0}`,
+		`{"_tag":"Ready","allocation":{"memoryDomains":[{"modelBytes":100},{"modelBytes":300}],"streaming":{"diskBytes":550}},"devices":`+oneGPU+`}`,
+		noderec.ModelPlacement{VRAMBytes: 100, RAMBytes: 300, SSDBytes: 600, Live: true})
 	test("unified memory", fitsPlan, ready(`[{"modelBytes":22609300928}]`, oneGPU),
 		noderec.ModelPlacement{VRAMBytes: 22609300928, Live: true})
 	test("not loaded", hugePlan, `{"_tag":"Unloaded"}`, hugePlanned)
@@ -265,7 +272,7 @@ func TestManifest_RejectsMisplacedGraceAndPlacement(t *testing.T) {
 	require.ErrorContains(t, action("loaded_models", &ResultPlacement{VRAM: []string{"a..v"}, RAM: []string{"r"}, SSD: []string{"s"}}), "not a valid object path")
 	require.ErrorContains(t, action("loaded_models", nil, "a..b"), "not a valid object path")
 
-	whole.Loaded = &LoadedPlacement{Memory: "a.memory", Bytes: "bytes", GPUs: "a.gpus"}
+	whole.Loaded = &LoadedPlacement{Memory: "a.memory", Bytes: "bytes", GPUs: "a.gpus", Streamed: "a.disk"}
 	require.NoError(t, action("loaded_models", whole))
 	whole.Loaded = &LoadedPlacement{Memory: "a.memory", Bytes: "bytes"}
 	require.ErrorContains(t, action("loaded_models", whole), "result.placement.loaded path")

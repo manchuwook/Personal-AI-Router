@@ -434,9 +434,14 @@ func extractPlacements(raw json.RawMessage, spec *ActionResult) map[string]noder
 }
 
 // livePlacement is where a loaded element's weights are now, or its plan when the
-// element is not loaded or does not say. What is in neither memory is read from
-// the SSD. That is worked out from the planned total, since Magnitude's own count
-// of what is on disk and the amounts in memory add up to more than the model.
+// element is not loaded or does not say.
+//
+// The memory an engine reports leaves out the tables it reads through the
+// operating system's file cache. In a model that streams nothing from disk they
+// are the rest of the weights, so that counts as RAM. In one that does stream,
+// the rest is read from the SSD. It is worked out from the planned total, since
+// Magnitude's own count of what is on disk and the amounts in memory add up to
+// more than the model.
 func livePlacement(row map[string]json.RawMessage, spec *LoadedPlacement, planned noderec.ModelPlacement) noderec.ModelPlacement {
 	if spec == nil {
 		return planned
@@ -453,18 +458,27 @@ func livePlacement(row map[string]json.RawMessage, spec *LoadedPlacement, planne
 		return planned
 	}
 	live := noderec.ModelPlacement{Live: true}
-	for i, held := range []*uint64{&live.VRAMBytes, &live.RAMBytes}[:len(memory)] {
+	places := []*uint64{&live.VRAMBytes, &live.RAMBytes}[:len(memory)]
+	var held uint64
+	for i, place := range places {
 		bytes, ok := sumPaths(memory[i], []string{spec.Bytes})
 		if !ok {
 			return planned
 		}
-		*held = bytes
+		*place = bytes
+		held += bytes
 	}
-	total := planned.VRAMBytes + planned.RAMBytes + planned.SSDBytes
 	// Memory is allocated in blocks, so a model that is all in memory can take
 	// slightly more than its weights.
-	if held := live.VRAMBytes + live.RAMBytes; held < total {
+	total := planned.VRAMBytes + planned.RAMBytes + planned.SSDBytes
+	if held >= total {
+		return live
+	}
+	streamed, _ := sumPaths(row, []string{spec.Streamed})
+	if planned.SSDBytes > 0 || streamed > 0 {
 		live.SSDBytes = total - held
+	} else {
+		*places[len(places)-1] += total - held
 	}
 	return live
 }

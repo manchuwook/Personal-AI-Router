@@ -217,7 +217,8 @@
           "loaded": {
             "memory": "acquisitionState.residencyState.allocation.memoryDomains",
             "bytes": "modelBytes",
-            "gpus": "acquisitionState.residencyState.devices"
+            "gpus": "acquisitionState.residencyState.devices",
+            "streamed": "acquisitionState.residencyState.allocation.streaming.diskBytes"
           }
         }
       }
